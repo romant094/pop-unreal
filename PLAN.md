@@ -1,0 +1,59 @@
+# PoP: The Sands of Time → Unreal Engine 5 — plan and progress
+
+Personal, non-distributed port. Hardware: MacBook M5 Pro, 48 GB. Engine target: UE 5.9.
+Rule so far: no installations; tools are stdlib Python 3.9. Details of formats: `README.md`.
+
+Status: ✅ done · 🔶 partial · ⬜ not started
+
+## Phase 1 — Data extraction (no installs)
+
+| # | Task | Status | Result / notes |
+|---|---|---|---|
+| 1.1 | Game files from GOG-based repack, hash check | ✅ | `game/` (repack deleted, bonus in `bonus/`) |
+| 1.2 | BIG archive + LZO unpacking | ✅ | `tools/bf.py`, `tools/lzo.py` → `extracted/prince/` |
+| 1.3 | Textures (DXT1/5, BGRA, P8) | 🔶 | 2320/2381; format 11 (57, fonts/UI?) and 4 odd records not decoded |
+| 1.4 | Static meshes (GEO), incl. skinned in bind pose | ✅ | ~97 % of records parse; `tools/geometry.py` |
+| 1.5 | Levels: objects, matrices, materials → OBJ + preview | ✅ | 337 worlds, `extracted/levels/`, `previews/` |
+| 1.6 | Levels → glTF (nodes, instancing, alpha, vertex colours) | ✅ | `tools/gltf.py`, `extracted/gltf/` (94 MB), validated by `tools/gltf_check.py` |
+| 1.7 | Sound banks → WAV | ✅ | `tools/sound.py`, 1783 files, 2.2 h, `extracted/sound/wav/` |
+| 1.8 | Skeletons + skinning weights → glTF skin | ⬜ | Next. Bone blocks already parsed in GEO |
+| 1.9 | Animations (Prince, enemies, objects) | ⬜ | Format unknown |
+| 1.10 | Collision meshes | ⬜ | |
+| 1.11 | Lights, fog, sky parameters | ⬜ | |
+| 1.12 | Map sound events to objects (which sound plays where) | ⬜ | `_sounds.json` has ids only |
+| 1.13 | `POPData.BF` (menus, fonts), texture format 11 | ⬜ | Low priority |
+| 1.14 | Scripts / AI / triggers (Jade AI) | ⬜ | Hard; may be rewritten in Blueprints instead |
+| 1.15 | Videos (Bink `.int`) | ⬜ | Needs a decoder (install) |
+
+## Phase 2 — Unreal import (needs UE 5.9 installed)
+
+| # | Task | Status |
+|---|---|---|
+| 2.1 | Import one level glTF, check scale, axes, materials | ⬜ |
+| 2.2 | Master material: texture × vertex colour, alpha modes | ⬜ |
+| 2.3 | Batch import of all levels (Python in editor or Unreal MCP) | ⬜ |
+| 2.4 | Lighting: Lumen + game fog/sky values | ⬜ |
+| 2.5 | Audio: WAV → Sound Waves, ambient zones | ⬜ |
+
+## Phase 3 — Gameplay
+
+| # | Task | Status |
+|---|---|---|
+| 3.1 | Prince character: skeletal mesh, animation set, movement | ⬜ |
+| 3.2 | Parkour: wall run, climb, ledges, poles (Motion Matching / Mover) | ⬜ |
+| 3.3 | Dagger of Time: rewind | ⬜ |
+| 3.4 | Combat and enemies | ⬜ |
+| 3.5 | Traps, levers, doors, triggers | ⬜ |
+| 3.6 | Pilot: first level (0101_Entree) playable end to end | ⬜ |
+
+## Phase 4 — Enhancement (needs installs)
+
+| # | Task | Status |
+|---|---|---|
+| 4.1 | Audio: AI upsampling of 24 kHz sounds (AudioSR), denoise streams | ⬜ |
+| 4.2 | Music from `bonus/pop_soundtrack/` instead of in-game streams | ⬜ |
+| 4.3 | Textures: AI upscale, PBR maps | ⬜ |
+
+## Log
+
+- 2026-12-14: extraction pipeline, textures, meshes, OBJ levels, previews, sound → WAV, glTF export of all levels.

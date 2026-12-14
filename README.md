@@ -1,0 +1,64 @@
+# Prince of Persia: The Sands of Time → Unreal — asset pipeline
+
+Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so nothing has to be installed.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `game/` | Installed game files (GOG build, Russian). Source of truth, do not modify. |
+| `tools/` | Extraction and conversion scripts. |
+| `extracted/prince/` | Files from `prince.bf`, LZO-unpacked (`bf.py extract`). |
+| `extracted/textures/` | All decodable textures as PNG + `_textures.json`. |
+| `extracted/sound/banks/` | Sound banks and streams from `Sound/*.big` (by `.fat` index). |
+| `extracted/sound/wav/` | All 1783 sounds as WAV + `_sounds.json` (bank, id, rate, loop). |
+| `extracted/levels/` | Each world (`*_wow_*.bin`) as one OBJ + MTL, textures referenced from `../textures/`. |
+| `extracted/gltf/` | Each world as glTF 2.0 (`.gltf` + `.bin`): one node per object, shared meshes, materials. **Import this into Unreal.** |
+| `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
+
+## Pipeline
+
+```sh
+python3 tools/bf.py extract game/prince.bf extracted/prince              # ~25 s
+python3 tools/textures.py extracted/prince/ROOT extracted/textures       # ~30 s
+python3 tools/level.py extracted/prince/ROOT \
+    extracted/prince/ROOT/Bin/0101_Entree_wow_ff02b4f9.bin extracted/levels   # one world, ~2 s
+python3 tools/gltf.py extracted/prince/ROOT all extracted/gltf            # all worlds -> glTF
+python3 tools/gltf_check.py extracted/gltf/0101_Entree.gltf --preview x.png  # validate + render
+python3 tools/sound.py extract extracted/sound/banks extracted/sound/wav  # ~3 s on 14 cores
+```
+
+## Formats found (details in each tool's docstring)
+
+1. **`prince.bf`** — Jade `BIG` archive v0x25: header, offset table (offset, key), file table,
+   directory table (84-byte entries), data prefixed by u32 size. 3308 files. → `bf.py`
+2. **Bin files** — LZO1X chunks `[u32 raw size][u32 packed size][data]`, padded to 2048 bytes.
+   Equal sizes = stored. → `lzo.py`
+3. **Unpacked Bin** — chain of records `[u32 size][99 C0 FF EE][u32 key][data]`.
+   The key is the engine resource ID; shared resources are copied into every world that uses them.
+   A key can appear twice (descriptor first, full record later). → `jade.py`
+4. **Textures** — magic `0xCAD01234` at +0x18; pixel format at +0x28:
+   0 BGRA8888, 1 P8 + BGRA palette record, 5 DXT1, 7 DXT5, 11 unknown 4bpp (57 textures, not decoded).
+   2320 of 2381 exported. → `textures.py`
+5. **Geometry (GEO)** — header `01 00 00 00 07 00 00 00`; points, optional normals, colours,
+   UVs, element table (triangles per material index), 16-byte triangles; optional skin block
+   (marker `0xC0DE2002`, bones with 4x4 matrix and vertex weights). ~97% of records parse. → `geometry.py`
+6. **Game objects (.gao)** — name, 4x4 matrix at name end + 10 (Jade row-vector form),
+   reference to GEO + material. → `level.py`
+7. **Materials** — type 4: multi-material (list of sub-materials, selected by element index);
+   type 5: material with texture layers (first texture used as diffuse). → `level.py`
+
+8. **Sound** — `.fat`/`.big` pairs; banks `.sb0` v0x000A0004 (Ubisoft Dare). In-bank sounds: raw PCM
+   16-bit mono, mostly 24 kHz. Streams (`stream.ss0`, `english/stream.ls0`): Ubi IMA ADPCM v5,
+   stereo 44.1/48 kHz. 2.2 h in total. → `sound.py`
+
+Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → scale by 100 on import.
+
+## Known gaps
+
+- `POPData.BF` (menus, fonts, gamepad config) — different format, not parsed.
+- Texture format 11 (fonts/UI?), animations, skeletons, collision, lights, scripts (AI, triggers).
+- Objects without a direct GEO reference (e.g. animated/skinned actors that use a skeleton) are not placed.
+- Objects parked far away (`z = -2000`, pooled breakables) are exported but excluded from previews.
+- glTF: skinned meshes are exported static in bind pose; vertex colours (baked lighting) are in COLOR_0,
+  but Unreal materials ignore them unless a material uses Vertex Color.

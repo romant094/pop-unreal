@@ -1,0 +1,9 @@
+# game data and derived assets (large, copyrighted, reproducible from game/)
+game/
+extracted/
+bonus/
+scratch/
+previews/
+__pycache__/
+*.pyc
+.DS_Store
