@@ -6,12 +6,13 @@ Record data layout (little-endian):
   0x08 u32 flags     bit 0x1: normals stored (count = num_points)
   0x0C u32 ?
   0x10 u32 num_points
-  0x14 u32 num_normals (unreliable; normals are present only if flags & 1)
-  0x18 u32 has_colors (non-zero: num_points x u32 colour)
+  0x14 u32 colour count (Ray1Map: ColorsCount)
+  0x18 u32 has_colors (non-zero: colour count x u32 colour)
   0x1C u32 num_uvs
   0x20 u32 num_elements
   0x24 u32 skin marker 0xC0DE2002, or 0
-  0x28 u32 skin: high u16 = number of bone blocks
+  0x28 u32 skin: high u16 = number of bone blocks; without skin: i32 has_normals
+          (with skin, the i32 has_normals follows the skin block; normals also follow flags & 1 elsewhere)
   [skin]  per bone block: u16 bone, u16 n, f32[16] matrix, u32 ?, n x (u16 vertex, u16 weight_hi)
           weight is the upper 16 bits of an IEEE float; followed by u32 (usually present)
   points    num_points x f32[3]
@@ -36,18 +37,20 @@ def is_geometry(d):
     return len(d) >= 44 and d[:8] == GEO_HEAD
 
 
-def _parse_body(d, o, h, want_skin=None):
-    t, ver, flags, unk, npt, nnr, ncol, nuv, nel, x1, x2 = h
+def _parse_body(d, o, h, want_skin=None, has_normals=None):
+    t, ver, flags, unk, npt, ncolors, hascol, nuv, nel, x1, x2 = h
     pts = [struct.unpack_from("<3f", d, o + i * 12) for i in range(npt)]
     o += npt * 12
     nrm = None
-    if flags & 1:
+    if (flags & 1) if has_normals is None else has_normals:
         nrm = [struct.unpack_from("<3f", d, o + i * 12) for i in range(npt)]
         o += npt * 12
     col = None
-    if ncol:
-        col = list(struct.unpack_from(f"<{npt}I", d, o))
-        o += npt * 4
+    if hascol and ncolors:
+        col = list(struct.unpack_from(f"<{ncolors}I", d, o))
+        o += ncolors * 4
+        if ncolors < npt:  # fewer colours than points: pad (seen only in a few skinned ropes)
+            col += [col[-1]] * (npt - ncolors)
     uvs = [struct.unpack_from("<2f", d, o + i * 8) for i in range(nuv)]
     o += nuv * 8
     if nel > 4096:
@@ -67,7 +70,7 @@ def _parse_body(d, o, h, want_skin=None):
         o += ntri * 16
         elements.append({"material": mat, "triangles": tris})
     return {"points": pts, "normals": nrm, "colors": col, "uvs": uvs, "elements": elements,
-            "skin": want_skin}
+            "skin": want_skin, "end": o}
 
 
 def parse_geometry(d):
@@ -89,6 +92,10 @@ def parse_geometry(d):
             skin.append({"bone": bone, "matrix": m, "weights": ws})
             o += 72 + n * 4
         last = None
+        try:  # Montreal: i32 has_normals right after the skin block (Ray1Map GEO_GeometricObject)
+            return _parse_body(d, o + 4, h, skin, has_normals=struct.unpack_from("<i", d, o)[0] != 0)
+        except (GeoError, struct.error) as e:
+            last = e
         for extra in (4, 0, 8):
             try:
                 return _parse_body(d, o + extra, h, skin)
