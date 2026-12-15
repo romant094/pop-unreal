@@ -20,6 +20,8 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/sound/events/` | Assembled sequences and layered streams + `_events.json`, `sound_events.py`. |
 | `extracted/popdata/` | Files from `POPData.BF` (UI DDS, menus, fonts), `popdata.py`. |
 | `extracted/video/` | Videos as MP4 (all audio tracks), `videos.py`. |
+| `extracted/ai/` | AI link names (`ai_links.py`) and pseudo-code dump of all AI functions (`ai_dump.py`). |
+| `extracted/sound/map/` | Which sounds belong to which objects, per world (`sound_map.py`). |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline

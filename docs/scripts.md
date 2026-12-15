@@ -51,4 +51,24 @@ Rewrite gameplay in Unreal (Blueprints/C++), and decode AI **selectively** as a 
   (Motion Matching / Mover, Gameplay Ability System), using the decoded scripts and the exported animations as
   the specification.
 
-**Decision (owner, 2026-12-15):** gameplay is written anew in Unreal. Whether to build the AI dumper before Phase 3 is still open.
+**Decision (owner, 2026-12-15):** gameplay is written anew in Unreal; the AI dumper is built now as reference.
+
+## Dumper (done)
+
+`tools/ai_links.py extracted/ai/links.json` (downloads Ray1Map link tables), then
+`tools/ai_dump.py extracted/prince/ROOT extracted/ai/links.json extracted/ai/dump` → one pseudo-code file per
+function, grouped by model, with the objects that use it. Example (`activator_door_ad_init`):
+
+```
+    TIMEWait(0.1)
+    local_0 = AIMainActorGet(0)
+    if !(var_96 && local_0.COLBVObjectObject(var_96)) goto L17
+    GRPInvisibleSet(0)
+    goto L35
+```
+
+Decoding rules: postfix stack machine; jumps are relative (target = node index + parameter); JumpFalse into a
+JumpFalseSP node is the left side of `&&` (JumpTrue/JumpTrueSP: `||`); `Ultra` pops an object and the next call
+runs on it; engine-function arity is inferred from stack balance over all calls (1024 of ~25k calls unknown).
+Gaps: user procedure calls (`proc_t<n>`) and their parameter passing; global variable names (printed `var_<offset>`).
+Sounds: AI instance vars hold sound keys `0xF0000000 | Dare id` → `tools/sound_map.py` (task 1.12).
