@@ -1,7 +1,8 @@
 # PoP: The Sands of Time → Unreal Engine 5 — plan and progress
 
-Personal, non-distributed port. Hardware: MacBook M5 Pro, 48 GB. Engine target: UE 5.9.
-Rule so far: no installations; tools are stdlib Python 3.9. Details of formats: `README.md`.
+Personal, non-distributed port. Engine target: UE 5.9.
+Machines: MacBook M5 Pro 48 GB (main, no installs; tools are stdlib Python 3.9);
+`devmac` (SSH, M1 Pro 32 GB): UE 5.9, Xcode, Homebrew tools, copy in `~/Documents/projects/pop-unreal`. Details of formats: `README.md`.
 
 Status: ✅ done · 🔶 partial · ⬜ not started
 
@@ -15,7 +16,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.4 | Static meshes (GEO), incl. skinned in bind pose | ✅ | ~97 % of records parse; `tools/geometry.py` |
 | 1.5 | Levels: objects, matrices, materials → OBJ + preview | ✅ | 337 worlds, `extracted/levels/`, `previews/` |
 | 1.6 | Levels → glTF (nodes, instancing, alpha, vertex colours) | ✅ | `tools/gltf.py`, `extracted/gltf/` (94 MB), validated by `tools/gltf_check.py` |
-| 1.7 | Sound banks → WAV | ✅ | `tools/sound.py`, 1783 files, 2.2 h, `extracted/sound/wav/` |
+| 1.7 | Sound banks → WAV | ✅ | `tools/sound.py`, 1783 files, 2.2 h; bit-exact vs vgmstream. Layered/segmented sound events not assembled |
 | 1.8 | Skeletons + skinning weights → glTF skin | ⬜ | Next. Bone blocks already parsed in GEO |
 | 1.9 | Animations (Prince, enemies, objects) | ⬜ | Format unknown |
 | 1.10 | Collision meshes | ⬜ | |
@@ -25,10 +26,11 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.14 | Scripts / AI / triggers (Jade AI) | ⬜ | Hard; may be rewritten in Blueprints instead |
 | 1.15 | Videos (Bink `.int`) | ⬜ | Needs a decoder (install) |
 
-## Phase 2 — Unreal import (needs UE 5.9 installed)
+## Phase 2 — Unreal import (on devmac)
 
 | # | Task | Status |
 |---|---|---|
+| 2.0 | devmac setup: git, git-lfs, Python 3.12, uv, ffmpeg, vgmstream, ImageMagick, Blender 5.3 | ✅ |
 | 2.1 | Import one level glTF, check scale, axes, materials | ⬜ |
 | 2.2 | Master material: texture × vertex colour, alpha modes | ⬜ |
 | 2.3 | Batch import of all levels (Python in editor or Unreal MCP) | ⬜ |
@@ -57,3 +59,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 ## Log
 
 - 2026-12-14: extraction pipeline, textures, meshes, OBJ levels, previews, sound → WAV, glTF export of all levels.
+- 2026-12-15: project copied to devmac; dev tools installed there; sound decoder verified bit-exact against vgmstream.
