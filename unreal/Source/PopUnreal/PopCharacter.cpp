@@ -22,6 +22,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "PopAnim.h"
 #include "PopEnemy.h"
+#include "PopGameplayObject.h"
 #include "PopHud.h"
 #include "PopRewind.h"
 #include "PopTraversal.h"
@@ -114,6 +115,7 @@ void APopCharacter::BeginPlay()
 	{
 		if (ParkourScenario == TEXT("side")) SetActorLocation(FVector(0.f, 1420.f, 92.f));
 		if (ParkourScenario == TEXT("hang")) SetActorLocation(FVector(0.f, -1000.f, 92.f));
+		if (ParkourScenario == TEXT("objects")) SetActorLocation(FVector(100.f, -400.f, 92.f));
 		if (ParkourScenario == TEXT("combat"))
 		{
 			FActorSpawnParameters P;
@@ -185,6 +187,9 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		{4.6f, {0.f, 0.f}, TEXT("attack")}, {4.8f, {0.f, 0.f}, TEXT("attack")}, {5.0f, {0.f, 0.f}, TEXT("attack")}, {6.5f, {0.f, 0.f}, TEXT("wait")},
 		{6.6f, {0.f, 0.f}, TEXT("attack")}, {6.8f, {0.f, 0.f}, TEXT("attack")}, {7.0f, {0.f, 0.f}, TEXT("attack")}, {8.5f, {0.f, 0.f}, TEXT("wait")},
 		{8.6f, {0.f, 0.f}, TEXT("dagger")}, {10.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase ObjectsTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.5f, {0.f, 0.6f}, TEXT("walk")}, {2.6f, {0.f, 0.f}, TEXT("attack")},
+		{3.6f, {0.f, 0.f}, TEXT("wait")}, {5.5f, {0.f, 0.6f}, TEXT("walk")}, {7.f, {0.f, 0.f}, TEXT("wait")}, {9.f, {0.f, 0.6f}, TEXT("walk")},
+		{9.5f, {-1.f, 0.f}, TEXT("walk")}, {11.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
 		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
@@ -195,6 +200,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		List = ParkourScenario == TEXT("climb") ? TArrayView<const FPhase>(Climb) : ParkourScenario == TEXT("side") ? TArrayView<const FPhase>(Side)
 			: ParkourScenario == TEXT("hang") ? TArrayView<const FPhase>(Hang) : ParkourScenario == TEXT("rewind") ? TArrayView<const FPhase>(RewindTest)
 			: ParkourScenario == TEXT("combat") ? TArrayView<const FPhase>(CombatTest)
+			: ParkourScenario == TEXT("objects") ? TArrayView<const FPhase>(ObjectsTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
@@ -530,6 +536,18 @@ void APopCharacter::BlockCompleted()
 
 void APopCharacter::DaggerPressed()
 {
+	{
+		TArray<FOverlapResult> Near;
+		FCollisionQueryParams Q0(SCENE_QUERY_STAT(PopInteract), false, this);
+		GetWorld()->OverlapMultiByChannel(Near, GetActorLocation(), FQuat::Identity, ECC_WorldDynamic, FCollisionShape::MakeSphere(180.f), Q0);
+		for (const FOverlapResult& H : Near)
+		{
+			if (APopGameplayObject* O = Cast<APopGameplayObject>(H.GetActor()); O && O->Interact(this))
+			{
+				return;
+			}
+		}
+	}
 	// finisher: stab a downed sand creature within reach and absorb its sand
 	TArray<FOverlapResult> Hits;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(PopDagger), false, this);
@@ -575,7 +593,7 @@ void APopCharacter::CombatTick(float Dt)
 		for (const FOverlapResult& H : Hits)
 		{
 			AActor* A = H.GetActor();
-			if (A && A != this && !Done.Contains(A) && Cast<APopEnemy>(A))
+			if (A && A != this && !Done.Contains(A) && (Cast<APopEnemy>(A) || Cast<APopGameplayObject>(A)))
 			{
 				Done.Add(A);
 				UGameplayStatics::ApplyDamage(A, AttackDamage * (Combo == 2 ? 1.6f : 1.f), GetController(), this, UDamageType::StaticClass());

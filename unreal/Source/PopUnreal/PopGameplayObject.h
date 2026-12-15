@@ -1,0 +1,56 @@
+// Level gameplay objects (Phase 3.5), placed by tools/ue_gameplay.py from extracted/gameplay/<world>.json (objects
+// with an AI instance, classified by AI model and name). The object drives its imported visual and collision actors,
+// found by tag "obj:<ObjectName>"; links (other objects' names from the AI instance variables) say which door a plate
+// or lever opens. Motion patterns of traps are approximations (the original timing lives in their AI scripts).
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "PopGameplayObject.generated.h"
+
+UENUM()
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole };
+
+UCLASS()
+class POPUNREAL_API APopGameplayObject : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	APopGameplayObject();
+	virtual void Tick(float Dt) override;
+	virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* Instigator, AActor* Causer) override;
+
+	/** Plates / levers call this on their linked objects; doors open. */
+	void Activate(AActor* By);
+	/** Triangle near a lever. */
+	bool Interact(AActor* By);
+
+	UPROPERTY(EditAnywhere, Category = "Pop") EPopObjectKind Kind = EPopObjectKind::None;
+	UPROPERTY(EditAnywhere, Category = "Pop") FString ObjectName;
+	UPROPERTY(EditAnywhere, Category = "Pop") TArray<FString> Links;
+	/** Half size of the trigger / damage volume (cm). */
+	UPROPERTY(EditAnywhere, Category = "Pop") FVector Extent = FVector(100.f);
+	/** Portal: map to open. */
+	UPROPERTY(EditAnywhere, Category = "Pop") FString TargetMap;
+	UPROPERTY(EditAnywhere, Category = "Pop") float Damage = 20.f;
+	UPROPERTY(EditAnywhere, Category = "Pop") float Period = 3.f;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UFUNCTION() void OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index, bool bSweep, const FHitResult& Hit);
+	void HurtOverlapping();
+	void SetDrivenOffset(const FVector& Offset, const FRotator& Rot);
+
+	UPROPERTY(VisibleAnywhere) TObjectPtr<class UBoxComponent> Volume;
+	TArray<TWeakObjectPtr<AActor>> Driven;       // visual + collision actors of this object
+	TArray<FTransform> DrivenStart;
+	float Time = 0.f;
+	float HurtCooldown = 0.f;
+	float OpenAlpha = 0.f;
+	bool bOpening = false;
+	bool bUsed = false;
+	float DoorHeight = 300.f;
+};

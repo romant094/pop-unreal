@@ -5,6 +5,8 @@ Layout (UE cm, PlayerStart at origin facing +X):
   wall B  at y=+1500, x 0..1500, 500 cm high (wall run along, on the right of a +X run at y=1400)
   block C at x=-1000 (behind), top 230 cm  (ledge in reach of a wall run up -> hang -> climb)
   block D at y=-1500, top 150 cm           (low ledge: grab from a standing jump)
+  objects lane y=-400 (start (0,-400) facing +X): crate at x=300 (breakable), pressure plate at x=600 linked to the
+  door at x=900, spikes at (300, -800)
 Simple lights + exposure so screenshots are readable.
 
 Usage (headless, via tools/ue_run.sh): ue_gym.py
@@ -40,6 +42,22 @@ def main():
     box(eas, cube, "WallB_500", (750, 1550, 250), (1500, 100, 500))
     box(eas, cube, "BlockC_230", (-1250, 0, 115), (500, 1200, 230))
     box(eas, cube, "BlockD_150", (0, -1750, 75), (1200, 500, 150))
+    K = unreal.PopObjectKind
+
+    def gp(name, kind, center, size, links=(), ext=None):
+        v = box(eas, cube, name, center, size)
+        v.tags = ["obj:" + name]
+        g = eas.spawn_actor_from_class(unreal.PopGameplayObject, unreal.Vector(*center))
+        g.set_actor_label("GP_" + name)
+        g.set_editor_property("kind", kind)
+        g.set_editor_property("object_name", name)
+        g.set_editor_property("links", list(links))
+        g.set_editor_property("extent", unreal.Vector(*(ext or [x / 2 + 10 for x in size])))
+
+    gp("GymCrate", K.BREAKABLE, (300, -400, 40), (80, 80, 80))
+    gp("GymPlate", K.PLATE, (600, -400, 2), (160, 160, 4), ["GymDoor"], (80, 80, 60))
+    gp("GymDoor", K.DOOR, (900, -400, 150), (60, 400, 300))
+    gp("GymSpikes", K.SPIKES, (300, -800, 10), (200, 200, 20), (), (100, 100, 80))
     eas.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 100), unreal.Rotator(0, 0, 0))
     eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(roll=0, pitch=-50, yaw=30))
     sky = eas.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500))

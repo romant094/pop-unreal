@@ -1,0 +1,151 @@
+"""Place gameplay objects (APopGameplayObject, Phase 3.5) in imported maps (runs inside the editor's Python).
+
+Input: extracted/gameplay/<world>.json (tools/gameplay_objects.py: objects with an AI instance, model, transform,
+links) and extracted/collision/<world>_zones.json (zone boxes for sizes). Classification (AI model + name keywords,
+see KINDS): breakables, spikes, blades, saws, hurt / kill zones, doors, pressure plates, levers, poles, portals to
+other maps, checkpoints. The visual actor (<name>_gao) and the game collision actor (COL_<name>) of each object get
+the tag "obj:<name>" so the C++ object can move / hide them. Actors are tagged "pop_gameplay" (folder PopGameplay)
+and replaced on every run.
+
+Usage (headless, via tools/ue_run.sh): ue_gameplay.py [WORLD ...]   (default 0101_Entree; "all" = every map)
+Summary in <repo>/scratch/ue/ue_gameplay.out.
+"""
+import glob
+import json
+import math
+import os
+import re
+import sys
+
+import unreal
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TAG = "pop_gameplay"
+EAS = unreal.EditorAssetLibrary
+K = unreal.PopObjectKind
+
+# (regex on the object name, kind, default half extent cm) -- first match wins; IO model only unless noted
+KINDS = [
+    (r"DeathTrap|Deathtrap", "KILL_ZONE", (300, 300, 300)),
+    (r"HurtTrap", "HURT_ZONE", (150, 150, 150)),
+    (r"Spike|Pics", "SPIKES", (120, 120, 80)),
+    (r"SpinBlade|RotClaw|RotatingClaw|WallBlade", "BLADE", (150, 150, 120)),
+    (r"ScieMur", "SAW", (150, 60, 120)),
+    (r"Dalle", "PLATE", (100, 100, 40)),
+    (r"Manivelle|Levier|Lever", "LEVER", (80, 80, 100)),
+    (r"Grille|PorteDefcon|GrandeDefcon|Porte|Door", "DOOR", (150, 60, 200)),
+    (r"Pole\d", "POLE", (60, 60, 60)),
+    (r"BREAK|Break|Baril|baril|_bar@|coffre|support|brasero|Barrel|BANC|Banc", "BREAKABLE", (60, 60, 60)),
+]
+
+
+def log(msg):
+    unreal.log_warning("[ue_gameplay] " + msg)
+    os.makedirs(os.path.join(REPO, "scratch", "ue"), exist_ok=True)
+    with open(os.path.join(REPO, "scratch", "ue", "ue_gameplay.out"), "a") as f:
+        f.write(msg + "\n")
+
+
+def classify(o, maps):
+    n, m = o["name"], o["model"]
+    if m == "Portal":
+        mm = re.search(r"Portal_(.+)$", n)
+        if mm and mm.group(1) in maps:
+            return "PORTAL", (200, 200, 200), mm.group(1)
+        return None
+    if m == "Sector" and "Checkpoint" in n:
+        return "CHECKPOINT", (200, 200, 200), ""
+    if m != "IO":
+        return None
+    for rx, kind, ext in KINDS:
+        if re.search(rx, n):
+            if kind in ("BREAKABLE", "DOOR", "PLATE", "LEVER", "SPIKES", "BLADE", "SAW") and not o["has_visual"]:
+                return None
+            return kind, ext, ""
+    return None
+
+
+def ue_loc(p):
+    return unreal.Vector(p[0] * 100, -p[1] * 100, p[2] * 100)
+
+
+def ue_yaw(mat):
+    return -math.degrees(math.atan2(mat[1], mat[0])) if mat else 0.0
+
+
+def apply(world, maps):
+    src = os.path.join(REPO, "extracted", "gameplay", world + ".json")
+    map_path = "/Game/Maps/" + world
+    if not (os.path.exists(src) and EAS.does_asset_exist(map_path)):
+        return None
+    zones = {}
+    zp = os.path.join(REPO, "extracted", "collision", world + "_zones.json")
+    if os.path.exists(zp):
+        for z in json.load(open(zp))["objects"]:
+            boxes = [b for b in z["zones"] if b.get("type") == "box"]
+            if boxes:
+                zones[z["object"]] = boxes[0]
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    les.load_level(map_path)
+    actors = eas.get_all_level_actors()
+    old = [a for a in actors if TAG in [str(t) for t in a.tags]]
+    if old:
+        eas.destroy_actors(old)
+        actors = eas.get_all_level_actors()
+    by_label = {}
+    for a in actors:
+        by_label.setdefault(a.get_actor_label(), []).append(a)
+    counts = {}
+    for o in json.load(open(src))["objects"]:
+        c = classify(o, maps)
+        if not c or not o.get("position"):
+            continue
+        kind, ext, target = c
+        loc = ue_loc(o["position"])
+        z = zones.get(o["name"])
+        if z:  # zone box in the object's local space (metres): centre offset + half size
+            mn, mx = z["min"], z["max"]
+            ext = tuple(max(abs(mx[i] - mn[i]) * 50, 20) for i in range(3))
+            loc = unreal.Vector(loc.x + (mn[0] + mx[0]) * 50, loc.y - (mn[1] + mx[1]) * 50, loc.z + (mn[2] + mx[2]) * 50)
+        a = eas.spawn_actor_from_class(unreal.PopGameplayObject, loc, unreal.Rotator(roll=0, pitch=0, yaw=ue_yaw(o["matrix"])))
+        a.set_actor_label("GP_" + o["name"])
+        a.tags = [TAG]
+        a.set_folder_path("PopGameplay")
+        a.set_editor_property("kind", getattr(K, kind))
+        a.set_editor_property("object_name", o["name"])
+        a.set_editor_property("links", o["links"])
+        a.set_editor_property("extent", unreal.Vector(*ext))
+        a.set_editor_property("target_map", target)
+        tagged = 0
+        for lb in (o["name"] + "_gao", "COL_" + o["name"], o["name"]):
+            for v in by_label.get(lb, []):
+                t = [str(x) for x in v.tags]
+                if "obj:" + o["name"] not in t:
+                    v.tags = list(v.tags) + ["obj:" + o["name"]]
+                tagged += 1
+        counts[kind] = counts.get(kind, 0) + 1
+        counts["tagged_actors"] = counts.get("tagged_actors", 0) + tagged
+    les.save_current_level()
+    log(f"{world}: " + ", ".join(f"{k.lower()} {v}" for k, v in sorted(counts.items())))
+    return counts
+
+
+def main(argv):
+    maps = {os.path.basename(f)[:-5] for f in glob.glob(os.path.join(REPO, "extracted/gltf/*.gltf"))}
+    worlds = argv or ["0101_Entree"]
+    if worlds == ["all"]:
+        worlds = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(REPO, "extracted/gameplay/*.json"))
+                        if not f.endswith("_models.json"))
+    total = {}
+    for w in worlds:
+        try:
+            for k, v in (apply(w, maps) or {}).items():
+                total[k] = total.get(k, 0) + v
+        except Exception as e:  # keep going
+            log(f"{w}: FAIL {type(e).__name__}: {e}")
+    log("total: " + ", ".join(f"{k.lower()} {v}" for k, v in sorted(total.items())))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
