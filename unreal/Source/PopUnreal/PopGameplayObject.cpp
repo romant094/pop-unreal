@@ -6,6 +6,8 @@
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "PopCharacter.h"
+#include "PopGameInstance.h"
+#include "PopRewind.h"
 
 APopGameplayObject::APopGameplayObject()
 {
@@ -21,6 +23,7 @@ void APopGameplayObject::BeginPlay()
 	Super::BeginPlay();
 	Volume->SetBoxExtent(Extent);
 	Volume->OnComponentBeginOverlap.AddDynamic(this, &APopGameplayObject::OnOverlap);
+	Volume->OnComponentEndOverlap.AddDynamic(this, &APopGameplayObject::OnEndOverlap);
 	const FName Tag(*(TEXT("obj:") + ObjectName));
 	FBox Bounds(ForceInit);
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
@@ -102,6 +105,14 @@ void APopGameplayObject::Tick(float Dt)
 	case EPopObjectKind::KillZone:
 		if (HurtCooldown <= 0.f) HurtOverlapping();
 		break;
+	case EPopObjectKind::Portal:
+		if (!bArmed && Time > 0.5f)
+		{
+			TArray<AActor*> Over;
+			Volume->GetOverlappingActors(Over, APopCharacter::StaticClass());
+			bArmed = Over.Num() == 0;
+		}
+		break;
 	case EPopObjectKind::Door:
 		if (bOpening && OpenAlpha < 1.f)
 		{
@@ -132,9 +143,17 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 		}
 		break;
 	case EPopObjectKind::Portal:
-		if (!TargetMap.IsEmpty())
+		if (!TargetMap.IsEmpty() && bArmed)
 		{
 			UE_LOG(LogTemp, Display, TEXT("PopObject portal %s -> %s"), *ObjectName, *TargetMap);
+			if (UPopGameInstance* GI = Cast<UPopGameInstance>(GetGameInstance()))
+			{
+				GI->bHasPendingTransform = true;
+				GI->PendingTransform = P->GetActorTransform();
+				GI->PendingControlRotation = P->GetControlRotation();
+				GI->Health = P->Health;
+				if (const UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>()) GI->SandTanks = RS->SandTanks;
+			}
 			UGameplayStatics::OpenLevel(this, FName(*(TEXT("/Game/Maps/") + TargetMap)));
 		}
 		break;
@@ -143,6 +162,14 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 		break;
 	default:
 		break;
+	}
+}
+
+void APopGameplayObject::OnEndOverlap(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index)
+{
+	if (Cast<APopCharacter>(Other))
+	{
+		bArmed = true;
 	}
 }
 

@@ -82,9 +82,11 @@ def apply(world):
     meshes = set()
     for a in eas.get_all_level_actors():
         label = a.get_actor_label()
-        new = a.get_path_name() not in before or TAG in [str(t) for t in a.tags]
         comps = a.get_components_by_class(unreal.StaticMeshComponent)
-        if new and (label.startswith("COL_") or label.startswith("ZONE_") or label.startswith(world)):
+        # collision actors are recognised by label (a re-run reuses the object paths of the destroyed ones)
+        is_col = label.startswith("COL_") or label.startswith("ZONE_") or (label.startswith(world + "_Collision"))
+        new = is_col or a.get_path_name() not in before
+        if is_col:
             a.tags = [TAG]
             a.set_folder_path("PopCollision")
             a.set_actor_hidden_in_game(True)

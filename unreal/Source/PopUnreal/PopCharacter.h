@@ -117,6 +117,9 @@ private:
 	bool bComboQueued = false;
 	bool bBlocking = false;
 	bool bDead = false;
+	float FallStartZ = 0.f;
+	float FallTime = 0.f;
+	virtual void Landed(const FHitResult& Hit) override;
 	UPROPERTY() TObjectPtr<class UPopHud> Hud;
 	void RewindStarted();
 	void RewindCompleted();

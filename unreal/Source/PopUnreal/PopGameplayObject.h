@@ -40,6 +40,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	UFUNCTION() void OnEndOverlap(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index);
 	UFUNCTION() void OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index, bool bSweep, const FHitResult& Hit);
 	void HurtOverlapping();
 	void SetDrivenOffset(const FVector& Offset, const FRotator& Rot);
@@ -52,5 +53,6 @@ private:
 	float OpenAlpha = 0.f;
 	bool bOpening = false;
 	bool bUsed = false;
+	bool bArmed = false;   // portals: armed once the player is seen outside (arrival lands inside the return portal)
 	float DoorHeight = 300.f;
 };

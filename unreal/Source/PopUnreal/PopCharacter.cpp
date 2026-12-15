@@ -23,6 +23,7 @@
 #include "PopAnim.h"
 #include "PopEnemy.h"
 #include "PopGameplayObject.h"
+#include "PopGameInstance.h"
 #include "PopHud.h"
 #include "PopRewind.h"
 #include "PopTraversal.h"
@@ -99,6 +100,17 @@ void APopCharacter::BeginPlay()
 	SetupVisuals();
 	Traversal = MakeShared<FPopTraversal>(this);
 	Health = MaxHealth;
+	bool bArrived = false;
+	if (UPopGameInstance* GI = Cast<UPopGameInstance>(GetGameInstance()); GI && GI->bHasPendingTransform)
+	{
+		// arrived through a portal: continue at the same world position
+		GI->bHasPendingTransform = false;
+		bArrived = true;
+		SetActorTransform(GI->PendingTransform, false, nullptr, ETeleportType::TeleportPhysics);
+		if (Controller) Controller->SetControlRotation(GI->PendingControlRotation);
+		if (GI->Health > 0.f) Health = GI->Health;
+		if (UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>(); RS && GI->SandTanks >= 0) RS->SandTanks = GI->SandTanks;
+	}
 	if (APlayerController* HudPC = Cast<APlayerController>(Controller))
 	{
 		Hud = CreateWidget<UPopHud>(HudPC, UPopHud::StaticClass());
@@ -116,6 +128,18 @@ void APopCharacter::BeginPlay()
 		if (ParkourScenario == TEXT("side")) SetActorLocation(FVector(0.f, 1420.f, 92.f));
 		if (ParkourScenario == TEXT("hang")) SetActorLocation(FVector(0.f, -1000.f, 92.f));
 		if (ParkourScenario == TEXT("objects")) SetActorLocation(FVector(100.f, -400.f, 92.f));
+		FString Tp;
+		if (!bArrived && FParse::Value(FCommandLine::Get(), TEXT("PopTeleport="), Tp, false))
+		{
+			TArray<FString> P;
+			Tp.ParseIntoArray(P, TEXT(","));
+			if (P.Num() >= 4)
+			{
+				const FRotator R(0.f, FCString::Atof(*P[3]), 0.f);
+				SetActorLocationAndRotation(FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2])), R, false, nullptr, ETeleportType::TeleportPhysics);
+				if (Controller) Controller->SetControlRotation(FRotator(-15.f, R.Yaw, 0.f));
+			}
+		}
 		if (ParkourScenario == TEXT("combat"))
 		{
 			FActorSpawnParameters P;
@@ -190,6 +214,8 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	static const FPhase ObjectsTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.5f, {0.f, 0.6f}, TEXT("walk")}, {2.6f, {0.f, 0.f}, TEXT("attack")},
 		{3.6f, {0.f, 0.f}, TEXT("wait")}, {5.5f, {0.f, 0.6f}, TEXT("walk")}, {7.f, {0.f, 0.f}, TEXT("wait")}, {9.f, {0.f, 0.6f}, TEXT("walk")},
 		{9.5f, {-1.f, 0.f}, TEXT("walk")}, {11.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase ProbeTest[] = {{1.5f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.f, 1.f}, TEXT("runjump")}, {5.5f, {0.f, 0.5f}, TEXT("hold")},
+		{5.6f, {0.f, 0.5f}, TEXT("jump")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
 		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
@@ -201,6 +227,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			: ParkourScenario == TEXT("hang") ? TArrayView<const FPhase>(Hang) : ParkourScenario == TEXT("rewind") ? TArrayView<const FPhase>(RewindTest)
 			: ParkourScenario == TEXT("combat") ? TArrayView<const FPhase>(CombatTest)
 			: ParkourScenario == TEXT("objects") ? TArrayView<const FPhase>(ObjectsTest)
+			: ParkourScenario == TEXT("probe") ? TArrayView<const FPhase>(ProbeTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
@@ -637,6 +664,22 @@ float APopCharacter::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	return Damage;
 }
 
+void APopCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	const float Drop = FallStartZ - GetActorLocation().Z;
+	FallTime = 0.f;
+	if (Drop > 800.f && !bDead)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PopCombat fatal fall %.0f cm"), Drop);
+		Die();
+	}
+	else if (Drop > 450.f)
+	{
+		UGameplayStatics::ApplyDamage(this, (Drop - 450.f) * 0.15f, nullptr, this, UDamageType::StaticClass());
+	}
+}
+
 void APopCharacter::Die()
 {
 	bDead = true;
@@ -724,6 +767,18 @@ void APopCharacter::Tick(float DeltaSeconds)
 		AutoTestTick(DeltaSeconds);
 	}
 	CombatTick(DeltaSeconds);
+	// fall damage: a fall of more than 8 m kills (rewind can undo it); falling for 6 s means out of the world
+	if (GetCharacterMovement()->IsFalling() && !bDead)
+	{
+		if (FallTime == 0.f) FallStartZ = GetActorLocation().Z;
+		FallStartZ = FMath::Max(FallStartZ, GetActorLocation().Z);
+		FallTime += DeltaSeconds;
+		if (FallTime > 6.f) { UE_LOG(LogTemp, Display, TEXT("PopCombat fell out of the world")); Die(); }
+	}
+	else
+	{
+		FallTime = 0.f;
+	}
 	if (Traversal)
 	{
 		Traversal->Tick(DeltaSeconds, LastStick, LastStickWorld);

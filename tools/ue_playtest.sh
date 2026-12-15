@@ -5,7 +5,7 @@ cd "${0:A:h}/.."
 map=${1:-/Game/Maps/0101_Entree}; out=${2:-$PWD/scratch/ue/playtest}; mkdir -p "$out"; rm -f "$out"/*.png(N)
 E="/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 L=~/Library/Logs/PopUnreal/PopUnreal.log
-"$E" ~/Documents/projects/PopUnreal/PopUnreal.uproject "$map" -game -windowed -ResX=1280 -ResY=720 ${POP_TEST:--PopAutoTest} -PopShotDir="$out" > /dev/null 2>&1 &
+"$E" ~/Documents/projects/PopUnreal/PopUnreal.uproject "$map" -game -windowed -ResX=1280 -ResY=720 ${=POP_TEST:--PopAutoTest} -PopShotDir="$out" > /dev/null 2>&1 &
 pid=$!
 for i in $(seq 1 120); do sleep 3; grep -q "PopAutoTest done" $L 2>/dev/null && break; kill -0 $pid 2>/dev/null || break; done
 sleep 3; kill -9 $pid 2>/dev/null
