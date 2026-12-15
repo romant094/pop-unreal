@@ -1,0 +1,40 @@
+{
+ "ai_dump": 1516,
+ "blender": "CHECK TOTAL files=45 import_fail=0 bones=897 meshes=105 weightless=0",
+ "characters": {
+  "failed": 0,
+  "files": 45
+ },
+ "collision": {
+  "failed": 0,
+  "files": 247
+ },
+ "fonts": 12,
+ "gltf": {
+  "failed": 0,
+  "files": 337
+ },
+ "popdata": 80,
+ "previews": {
+  "0101_Entree": "b62aae315fe5e21f",
+  "0101_Porte": "097a170be2a54ee6",
+  "0102_Remparts": "6cbc80fbc916370b",
+  "3301_Reservoir": "ff574b24ac34ccd7",
+  "ULD25_Background": "87969df7fd007020"
+ },
+ "scene_json": 337,
+ "sound": {
+  "events_wav": 16,
+  "map_worlds": 233,
+  "wav": 1783
+ },
+ "textures": {
+  "animated": 2,
+  "ok": 2379
+ },
+ "vgmstream": "{'layer identical': 5, 'sequence identical': 11}",
+ "video": {
+  "files": 52,
+  "mismatch": 0
+ }
+}
