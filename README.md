@@ -17,6 +17,7 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/characters/` | Skinned characters as glTF (skeleton, skins, JOINTS/WEIGHTS, animations `act_NNN`), `characters.py`. |
 | `extracted/collision/` | Collision per world as glTF, nodes `UCX_<object>`, `collision.py`. |
 | `extracted/scene/` | Lights and fog per world as JSON, `scene.py`. |
+| `extracted/sound/events/` | Assembled sequences and layered streams + `_events.json`, `sound_events.py`. |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline

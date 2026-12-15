@@ -140,8 +140,9 @@ def parse_tracklist(d):
                                 n = struct.unpack_from("<I", d, p)[0]
                                 p += 4 + 4 * max(2 * n - 1, 0)
                         ev["ssize"], ev["ktype"] = ssize, ktype
-                elif etype == 1:  # AI function: u32 n, n x 8-byte nodes
+                elif etype == 1:  # AI function: u32 n, n x (i32 parameter, u16 node type, u8 flags, u8 category)
                     n = struct.unpack_from("<I", d, p)[0]
+                    ev["ai"] = [struct.unpack_from("<iHBB", d, p + 4 + 8 * q) for q in range(n)]
                     p += 4 + 8 * n
                 elif etype == 4:  # morph key: i32 bone, channel, target1, target2, f32 prog, factor
                     p += 24
