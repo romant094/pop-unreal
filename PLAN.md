@@ -41,7 +41,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 
 | # | Task | Status |
 |---|---|---|
-| 3.1 | Prince character: skeletal mesh, animation set, movement | ⬜ |
+| 3.1 | Prince character: skeletal mesh, animation set, movement | ⬜ gamepad mandatory, remappable controls, analog stick speed: `docs/input-and-movement.md` |
 | 3.2 | Parkour: wall run, climb, ledges, poles (Motion Matching / Mover) | ⬜ |
 | 3.3 | Dagger of Time: rewind | ⬜ |
 | 3.4 | Combat and enemies | ⬜ |
@@ -76,3 +76,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: GEO: colour count is the field at +0x14 and skinned GEO store i32 has_normals after the skin block → all GEO parse; levels/characters re-exported (0101: +5 objects).
 - 2026-12-15: video audio languages detected with whisper.cpp large-v3, one track at a time: ru, fr, es, it, de (no English in the Russian build).
 - 2026-12-15: AI dumper: postfix stack machine, relative jumps, && / || from JumpFalse→JumpFalseSP, Ultra = call on object, arity inferred from stack balance; sound keys 0xF0+Dare id found in AI vars → per-object sound map.
+- 2026-12-15: owner: gameplay written anew in UE; gamepad mandatory with in-game remapping and analog speed — best practices in `docs/input-and-movement.md`.
