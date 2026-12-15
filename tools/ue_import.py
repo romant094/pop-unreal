@@ -13,7 +13,6 @@ as JSON too.
 """
 import json
 import os
-import shutil
 import sys
 
 import unreal
@@ -23,33 +22,6 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def log(msg):
     unreal.log("[ue_import] " + msg)
-
-
-def stage(gltf):
-    """UE 5.9 refuses image URIs outside the glTF folder ('../textures/x.png').
-    Copy the .gltf + buffers + used images into scratch/ue_stage/<name>/ with flat URIs."""
-    src_dir = os.path.dirname(gltf)
-    name = os.path.splitext(os.path.basename(gltf))[0]
-    out = os.path.join(REPO, "scratch", "ue_stage", name)
-    os.makedirs(os.path.join(out, "textures"), exist_ok=True)
-    with open(gltf) as f:
-        g = json.load(f)
-    for item in g.get("buffers", []) + g.get("images", []):
-        uri = item.get("uri", "")
-        if not uri or uri.startswith("data:"):
-            continue
-        sub = "textures" if item in g.get("images", []) else ""
-        new_uri = "/".join(x for x in (sub, os.path.basename(uri)) if x)
-        dst = os.path.join(out, new_uri)
-        srcf = os.path.normpath(os.path.join(src_dir, uri))
-        if not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(srcf):
-            shutil.copy2(srcf, dst)
-        item["uri"] = new_uri
-    staged = os.path.join(out, name + ".gltf")
-    with open(staged, "w") as f:
-        json.dump(g, f)
-    log("staged %s (%d images)" % (staged, len(g.get("images", []))))
-    return staged
 
 
 def new_map(map_path):
@@ -93,11 +65,16 @@ def report(content_path, world):
     act_class = {}
     lo = [1e30] * 3
     hi = [-1e30] * 3
+    max_rot = 0.0
+    roll90 = 0
     for a in actors:
         c = a.get_class().get_name()
         act_class[c] = act_class.get(c, 0) + 1
         if c != "StaticMeshActor":
             continue
+        rot = a.get_actor_rotation()
+        max_rot = max(max_rot, abs(rot.roll), abs(rot.pitch))
+        roll90 += abs(abs(rot.roll) - 90) < 0.01
         loc = a.get_actor_location()
         if loc.z < -100000:  # parked pool objects (z = -2000 m)
             continue
@@ -106,7 +83,7 @@ def report(content_path, world):
             lo[i] = min(lo[i], o - e)
             hi[i] = max(hi[i], o + e)
     size = [round(h - l) for l, h in zip(lo, hi)]
-    rep = {"assets": by_class, "actors_total": len(actors), "actors": act_class,
+    rep = {"assets": by_class, "actors_total": len(actors), "actors": act_class, "max_abs_roll_pitch_deg": round(max_rot, 3), "actors_roll_90": roll90,
            "bounds_cm": {"min": [round(v) for v in lo], "max": [round(v) for v in hi], "size": size}}
     log(json.dumps(rep, indent=1))
     return rep
@@ -120,7 +97,8 @@ def main(argv):
     log("glTF " + gltf)
 
     world = new_map(map_path)
-    ok = import_scene(stage(gltf), content_path, world)
+    # Interchange adds a folder named after the glTF scene, so pass the parent folder
+    ok = import_scene(gltf, "/Game/Levels", world)
     log("import_scene -> %s" % ok)
 
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)

@@ -9,13 +9,17 @@ Compared with level.py (OBJ):
 
 Conventions:
   - Jade is Z-up, right-handed, metres; front faces are CCW (checked against stored normals).
-    glTF is Y-up, so the root node "world" rotates -90 degrees around X. Unreal converts back on import.
+    glTF is Y-up: the conversion (x, y, z) -> (x, z, -y) is baked into vertex positions, normals and
+    node matrices (M' = C M C^T), so there is no rotated root and Unreal actors get no extra roll.
+    C only permutes and negates axes, so values stay bit-exact.
   - Jade row-vector matrix rows I, J, K, T stored row-major == glTF column-major matrix.
   - Vertex colour u32 = 0xAARRGGBB; alpha is not used.
-  - Objects parked far away (pooled breakables, |T| > --max-dist) go under node "_parked".
-  - Textures are referenced, not copied: uri = --textures/<key>.png relative to OUTDIR.
+  - Objects parked far away (pooled breakables, |T| > --max-dist) are dropped; with --keep-parked
+    they go under node "_parked".
+  - Used textures are copied from --tex-src into OUTDIR/textures/ (shared by all levels),
+    uri = textures/<key>.png. Unreal 5.9 refuses image URIs outside the glTF folder.
 
-Usage: gltf.py UNPACKED_ROOT WOW_FILE OUTDIR [--textures ../textures] [--max-dist 1000]
+Usage: gltf.py UNPACKED_ROOT WOW_FILE OUTDIR [--tex-src extracted/textures] [--max-dist 1000] [--keep-parked]
        gltf.py UNPACKED_ROOT all OUTDIR         (every *_wow_*.bin in ROOT/Bin)
 """
 import argparse
@@ -23,6 +27,7 @@ import glob
 import json
 import math
 import os
+import shutil
 import struct
 import sys
 import time
@@ -34,7 +39,24 @@ from level import gao_info, material_texture  # noqa: E402
 
 FLOAT, USHORT, UINT, UBYTE = 5126, 5123, 5125, 5121
 ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
-Z_UP_TO_Y_UP = [-math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5)]
+TEX_SUB = "textures"
+
+
+def zy(v):
+    """Jade Z-up point/normal -> glTF Y-up: (x, y, z) -> (x, z, -y). Exact (no rounding)."""
+    return (v[0], v[2], -v[1])
+
+
+def zy_matrix(m):
+    """Column-major 4x4 (Jade frame) -> C m C^T with C = zy. Columns I, J, K, T each get zy,
+    and the column order is permuted the same way (I, K, -J)."""
+    cols = [zy(m[0:3]), zy(m[4:7]), zy(m[8:11]), zy(m[12:15])]
+    i, j, k, t = cols
+    nj = tuple(-c for c in j)
+    out = []
+    for c in (i, k, nj):
+        out += [c[0], c[1], c[2], 0.0]
+    return out + [t[0], t[1], t[2], 1.0]
 
 _alpha_cache = None
 
@@ -124,9 +146,9 @@ def build_mesh(b, geo, prim_materials, name):
                 v = remap.get(k)
                 if v is None:
                     v = remap[k] = len(vp)
-                    vp.append(pts[p])
+                    vp.append(zy(pts[p]))
                     if nrm:
-                        vn.append(nrm[p])
+                        vn.append(zy(nrm[p]))
                     if col:
                         c = col[p]
                         vc.append(((c >> 16) & 255, (c >> 8) & 255, c & 255, 255))
@@ -157,12 +179,18 @@ def build_mesh(b, geo, prim_materials, name):
     return {"name": name, "primitives": out}
 
 
-def export(ix, wow, outdir, tex_rel="../textures", max_dist=1000.0, quiet=False):
+def copy_texture(tex_dir, outdir, tk):
+    src = os.path.join(tex_dir, f"{tk:08x}.png")
+    dst = os.path.join(outdir, TEX_SUB, f"{tk:08x}.png")
+    if not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(src):
+        shutil.copy2(src, dst)
+
+
+def export(ix, wow, outdir, tex_dir, max_dist=1000.0, keep_parked=False, quiet=False):
     t0 = time.time()
     data, recs, _ = parse_file(wow)
     base = os.path.basename(wow).split("_wow_")[0]
-    tex_dir = os.path.normpath(os.path.join(outdir, tex_rel))
-    os.makedirs(outdir, exist_ok=True)
+    os.makedirs(os.path.join(outdir, TEX_SUB), exist_ok=True)
 
     b = Builder()
     images, textures, materials, meshes, nodes = [], [], [], [], []
@@ -179,7 +207,8 @@ def export(ix, wow, outdir, tex_rel="../textures", max_dist=1000.0, quiet=False)
                 "baseColorFactor": [0.6, 0.6, 0.6, 1], "metallicFactor": 0, "roughnessFactor": 1}})
         else:
             if tk not in tex_of:
-                images.append({"uri": f"{tex_rel}/{tk:08x}.png", "name": f"{tk:08x}"})
+                copy_texture(tex_dir, outdir, tk)
+                images.append({"uri": f"{TEX_SUB}/{tk:08x}.png", "name": f"{tk:08x}"})
                 textures.append({"source": len(images) - 1})
                 tex_of[tk] = len(textures) - 1
             m = {"name": f"tex_{tk:08x}", "pbrMetallicRoughness": {
@@ -204,6 +233,11 @@ def export(ix, wow, outdir, tex_rel="../textures", max_dist=1000.0, quiet=False)
         info = gao_info(ix, ix.get(key) if size == 0 else data[off:off + size])
         if not info or not info["geo"]:
             continue
+        m = info["matrix"]
+        is_parked = max(abs(m[12]), abs(m[13]), abs(m[14])) > max_dist
+        if is_parked and not keep_parked:
+            stats["parked"] = stats.get("parked", 0) + 1
+            continue
         gk, mk = info["geo"], info["mat"]
         if gk not in geo_cache:
             try:
@@ -225,12 +259,13 @@ def export(ix, wow, outdir, tex_rel="../textures", max_dist=1000.0, quiet=False)
         if mi is None:
             continue
         m = info["matrix"]
-        mat = [m[0], m[1], m[2], 0.0, m[4], m[5], m[6], 0.0, m[8], m[9], m[10], 0.0, m[12], m[13], m[14], 1.0]
+        mat = zy_matrix([m[0], m[1], m[2], 0.0, m[4], m[5], m[6], 0.0,
+                         m[8], m[9], m[10], 0.0, m[12], m[13], m[14], 1.0])
         node = {"name": info["name"] or f"gao_{key:08x}", "mesh": mi, "extras": {"jade_key": f"{key:08x}"}}
         if mat != [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]:
             node["matrix"] = mat
         nodes.append(node)
-        (parked if max(abs(m[12]), abs(m[13]), abs(m[14])) > max_dist else placed).append(len(nodes) - 1)
+        (parked if is_parked else placed).append(len(nodes) - 1)
         stats["nodes"] += 1
     stats["meshes"] = len(meshes)
 
@@ -238,8 +273,8 @@ def export(ix, wow, outdir, tex_rel="../textures", max_dist=1000.0, quiet=False)
     if parked:
         nodes.append({"name": "_parked", "children": parked})
         children.append(len(nodes) - 1)
-    nodes.append({"name": base, "rotation": Z_UP_TO_Y_UP, "children": children,
-                  "extras": {"source": os.path.basename(wow), "units": "metres, Jade Z-up"}})
+    nodes.append({"name": base, "children": children,
+                  "extras": {"source": os.path.basename(wow), "units": "metres, Y-up (converted from Jade Z-up)"}})
     gl = {
         "asset": {"version": "2.0", "generator": "pop-unreal tools/gltf.py"},
         "scene": 0,
@@ -258,7 +293,8 @@ def export(ix, wow, outdir, tex_rel="../textures", max_dist=1000.0, quiet=False)
     with open(os.path.join(outdir, f"{base}.gltf"), "w") as f:
         json.dump(gl, f, separators=(",", ":"))
     if not quiet:
-        print(f"{base}: {stats['nodes']} nodes ({len(parked)} parked), {stats['meshes']} meshes, "
+        print(f"{base}: {stats['nodes']} nodes ({stats.get('parked', len(parked))} parked"
+              f"{'' if keep_parked else ', dropped'}), {stats['meshes']} meshes, "
               f"{stats['tris']} unique triangles, {len(materials)} materials, "
               f"{len(b.bin) / 1e6:.1f} MB ({time.time() - t0:.1f}s)", flush=True)
     return stats
@@ -269,16 +305,17 @@ def main():
     ap.add_argument("root")
     ap.add_argument("wow", help="wow Bin file, or all")
     ap.add_argument("outdir")
-    ap.add_argument("--textures", default="../textures", help="texture dir relative to OUTDIR")
+    ap.add_argument("--tex-src", help="decoded textures (default: OUTDIR/../textures)")
     ap.add_argument("--max-dist", type=float, default=1000.0)
+    ap.add_argument("--keep-parked", action="store_true", help="export pooled objects under _parked")
     a = ap.parse_args()
     ix = Index(a.root)
-    tex_dir = os.path.normpath(os.path.join(a.outdir, a.textures))
+    tex_dir = a.tex_src or os.path.normpath(os.path.join(a.outdir, "..", "textures"))
     files = sorted(glob.glob(os.path.join(a.root, "Bin", "*_wow_*.bin"))) if a.wow == "all" else [a.wow]
     try:
         for w in files:
             try:
-                export(ix, w, a.outdir, a.textures, a.max_dist)
+                export(ix, w, a.outdir, tex_dir, a.max_dist, a.keep_parked)
             except Exception as e:  # keep the batch going; report the world
                 print(f"{os.path.basename(w)}: FAILED {type(e).__name__}: {e}", flush=True)
     finally:

@@ -15,7 +15,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.3 | Textures (DXT1/5, BGRA, P8) | 🔶 | 2320/2381; format 11 (57, fonts/UI?) and 4 odd records not decoded |
 | 1.4 | Static meshes (GEO), incl. skinned in bind pose | ✅ | ~97 % of records parse; `tools/geometry.py` |
 | 1.5 | Levels: objects, matrices, materials → OBJ + preview | ✅ | 337 worlds, `extracted/levels/`, `previews/` |
-| 1.6 | Levels → glTF (nodes, instancing, alpha, vertex colours) | ✅ | `tools/gltf.py`, `extracted/gltf/` (94 MB), validated by `tools/gltf_check.py` |
+| 1.6 | Levels → glTF (nodes, instancing, alpha, vertex colours) | ✅ | `tools/gltf.py`, `extracted/gltf/` (+ shared `textures/`, 2058 PNG), Y-up baked into data (no root rotation), `_parked` dropped (`--keep-parked`); 337/337 pass `tools/gltf_check.py` |
 | 1.7 | Sound banks → WAV | ✅ | `tools/sound.py`, 1783 files, 2.2 h; bit-exact vs vgmstream. Layered/segmented sound events not assembled |
 | 1.8 | Skeletons + skinning weights → glTF skin | ⬜ | Next. Bone blocks already parsed in GEO |
 | 1.9 | Animations (Prince, enemies, objects) | ⬜ | Format unknown |
@@ -62,3 +62,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: project copied to devmac; dev tools installed there; sound decoder verified bit-exact against vgmstream.
 - 2026-12-15: devmac: origin remote, UE project PopUnreal, level 0101_Entree imported via Interchange (UE 5.9 blocks `../` image URIs, so the script stages glTF + textures in `scratch/ue_stage/`). Screenshot `scratch/ue_0101.png`.
 - 2026-12-15: devmac fans: both on CPU Core Average 50→80 °C (was Airport Proximity), autostart on. Load test 10× `yes` 2 min: CPU 41→56 °C, fans 1507/1511 → 1724/1747 rpm, back to ~1490 after.
+- 2026-12-15: glTF fixes: textures copied into `extracted/gltf/textures/` (UE 5.9 rejects `../`), Z-up→Y-up baked into vertices and node matrices (previews pixel-identical), parked objects dropped. UE re-import 0101_Entree: 207 meshes, 249 actors, 0 actors with −90° roll; `ue_import.py` no longer stages.
