@@ -50,3 +50,5 @@ Rewrite gameplay in Unreal (Blueprints/C++), and decode AI **selectively** as a 
 - Do not port the AI system itself; Prince movement/parkour/combat (Phase 3) will be built with modern UE systems
   (Motion Matching / Mover, Gameplay Ability System), using the decoded scripts and the exported animations as
   the specification.
+
+**Decision (owner, 2026-12-15):** gameplay is written anew in Unreal. Whether to build the AI dumper before Phase 3 is still open.
