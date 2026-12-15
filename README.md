@@ -13,7 +13,7 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/sound/banks/` | Sound banks and streams from `Sound/*.big` (by `.fat` index). |
 | `extracted/sound/wav/` | All 1783 sounds as WAV + `_sounds.json` (bank, id, rate, loop). |
 | `extracted/levels/` | Each world (`*_wow_*.bin`) as one OBJ + MTL, textures referenced from `../textures/`. |
-| `extracted/gltf/` | Each world as glTF 2.0 (`.gltf` + `.bin`): one node per object, shared meshes, materials. **Import this into Unreal.** |
+| `extracted/gltf/` | Each world as glTF 2.0 (`.gltf` + `.bin`, Y-up), used textures in `textures/`: one node per object, shared meshes, materials. **Import this into Unreal.** |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline
@@ -59,6 +59,6 @@ Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → sca
 - `POPData.BF` (menus, fonts, gamepad config) — different format, not parsed.
 - Texture format 11 (fonts/UI?), animations, skeletons, collision, lights, scripts (AI, triggers).
 - Objects without a direct GEO reference (e.g. animated/skinned actors that use a skeleton) are not placed.
-- Objects parked far away (`z = -2000`, pooled breakables) are exported but excluded from previews.
+- Objects parked far away (`z = -2000`, pooled breakables) are dropped by `gltf.py` (`--keep-parked` keeps them).
 - glTF: skinned meshes are exported static in bind pose; vertex colours (baked lighting) are in COLOR_0,
   but Unreal materials ignore them unless a material uses Vertex Color.
