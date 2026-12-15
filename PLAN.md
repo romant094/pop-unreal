@@ -24,7 +24,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.12 | Map sound events to objects (which sound plays where) | 🔶 | Not in the static data: no bank names or Dare ids in Jade records (numpy scan: only coincidental hits; 18 in animation AI events), sounds are started by compiled AI code. Needs AI decoding (1.14); decision: map by hand per level later (bank names: prince, traps, amb_fx, vo_*…) |
 | 1.13 | `POPData.BF` (menus, fonts), texture format 11 | ✅ | `tools/popdata.py` → `extracted/popdata/`: 80 files (63 DDS, `.mgm` menus = XML-like text, `.dat`); fonts: `tools/mft.py` → `fonts_decoded/` 12 × (512-wide alpha atlas + 224 glyphs, cp1251), UV match pixel sizes exactly, test string renders correctly |
 | 1.14 | Scripts / AI / triggers (Jade AI) | ✅ research | `docs/scripts.md`: 6116 AI instances, 149 models, 1516 functions = 311k bytecode nodes (complete in data, interpreted, few names), node-type table only for a PS2 prototype in Ray1Map. Decision: rewrite gameplay in UE, decode selectively (dumper for Prince + 0101 scripts) as reference |
-| 1.15 | Videos (Bink `.int`) | ✅ | `tools/videos.py` (ffmpeg, native Bink 1 decoder) → `extracted/video/`: 52/52 MP4 (H.264 CRF 18 + AAC, all audio tracks kept: cinematics have 5 language tracks), 21.5 min, durations match |
+| 1.15 | Videos (Bink `.int`) | ✅ | `tools/videos.py` (ffmpeg, native Bink 1 decoder) → `extracted/video/`: 52/52 MP4 (H.264 CRF 18 + AAC, cinematics have 5 audio tracks: 0 ru, 1 fr, 2 es, 3 it, 4 de (whisper.cpp large-v3), tagged, Russian default), 21.5 min, durations match |
 
 ## Phase 2 — Unreal import (on devmac)
 
@@ -74,3 +74,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: collision: game materials (u32 n, ids, 16-byte entries) and detection zones (COL_Instance → ColSet + specific ZDx) added; all ColMaps are referenced, worlds without collision checked.
 - 2026-12-15: fonts .mft: 5248-byte header with a 23-byte glyph table (code, w, h, x, y above baseline, advance, UV) + 8-bit alpha atlas.
 - 2026-12-15: GEO: colour count is the field at +0x14 and skinned GEO store i32 has_normals after the skin block → all GEO parse; levels/characters re-exported (0101: +5 objects).
+- 2026-12-15: video audio languages detected with whisper.cpp large-v3, one track at a time: ru, fr, es, it, de (no English in the Russian build).
