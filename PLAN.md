@@ -53,7 +53,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | # | Task | Status |
 |---|---|---|
 | 4.1 | Audio: AI upsampling of 24 kHz sounds (AudioSR), denoise streams | ⬜ |
-| 4.2 | Music from `bonus/pop_soundtrack/` instead of in-game streams | ⬜ |
+| 4.2 | Music from `bonus/pop_soundtrack/` instead of in-game streams | ✅ 36 tracks → extracted/music (ffmpeg WAV 44.1 kHz), `tools/ue_music.py`: /Game/Pop/Music, one looping non-spatial music actor per map (238 maps) by zone → track table `tools/music_map.json` (chosen from area and track titles) |
 | 4.3 | Textures: AI upscale, PBR maps | ⬜ |
 
 ## Log

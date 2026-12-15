@@ -1,0 +1,4 @@
+{"_comment": "Zone (first two digits of the world name) -> soundtrack track number (bonus/pop_soundtrack), chosen by area and track title; worlds without a zone number get no music.",
+ "01": 3, "02": 5, "11": 7, "12": 8, "13": 9, "14": 15, "15": 11, "21": 14, "22": 20, "24": 18, "25": 21,
+ "26": 13, "31": 16, "32": 23, "33": 19, "34": 24, "35": 22, "51": 26, "61": 25, "62": 27, "72": 30, "73": 28,
+ "74": 31, "76": 28, "81": 32, "82": 33}
