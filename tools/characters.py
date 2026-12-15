@@ -197,6 +197,29 @@ def add_animations(b, nodes, root_node, bones, clips):
     return out
 
 
+def m_mul(a, b):
+    """Row-major 4x4 product (Jade row-vector convention: p' = p * M)."""
+    return [sum(a[r * 4 + k] * b[k * 4 + c] for k in range(4)) for r in range(4) for c in range(4)]
+
+
+def m_inv(m):
+    """Inverse of an affine row-vector 4x4 (3x3 part may contain scale)."""
+    a, b, c, d, e, f, g, h, i = m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]
+    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+    if abs(det) < 1e-12:
+        det = 1e-12
+    r = [(e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
+         (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
+         (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det]
+    t = m[12:15]
+    nt = [-(t[0] * r[0 + j] + t[1] * r[3 + j] + t[2] * r[6 + j]) for j in range(3)]
+    return [r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, nt[0], nt[1], nt[2], 1]
+
+
+def m_trans(t):
+    return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, t[0], t[1], t[2], 1]
+
+
 def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
     b = Builder()
     nodes, meshes, skins, materials, images, textures = [], [], [], [], [], []
@@ -228,8 +251,41 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
         mat_of[tk] = len(materials) - 1
         return mat_of[tk]
 
+    # Rest pose = bind pose from the GEO inverse bind matrices (the stored skeleton pose can differ, e.g. NightFarah
+    # lies on her side). Mesh vertices are shifted by d so the lowest point is at z = 0 (feet on the ground);
+    # IBM' = T(-d) * M keeps skinning identical in every animation frame.
+    geos, m_of, minz = {}, {}, None
+    for pname, gk, mk, pal in parts:
+        try:
+            geo = parse_geometry(ix.get(gk))
+        except GeoError as e:
+            print(f"  {pname}: GEO {gk:08x} failed: {e}")
+            continue
+        geos[gk] = geo
+        if geo["points"]:
+            z = min(p[2] for p in geo["points"])
+            minz = z if minz is None else min(minz, z)
+        for blk in geo["skin"] or []:
+            if blk["bone"] < len(pal):
+                m_of.setdefault(pal[blk["bone"]], list(blk["matrix"]))
+    dz = (0.0, 0.0, -(minz or 0.0))
+    world = [None] * len(bones)
+
+    def bind_world(i):
+        if world[i] is None:
+            bn = bones[i]
+            if bn["key"] in m_of:
+                world[i] = m_mul(m_inv(m_of[bn["key"]]), m_trans(dz))
+            elif bn["parent"] >= 0:
+                world[i] = m_mul(bn["matrix"], bind_world(bn["parent"]))
+            else:
+                world[i] = list(bn["matrix"])
+        return world[i]
+
     for i, bn in enumerate(bones):
-        t, q, sc = mat_to_trs(zy_matrix(bn["matrix"]))
+        w = bind_world(i)
+        local = m_mul(w, m_inv(bind_world(bn["parent"]))) if bn["parent"] >= 0 else w
+        t, q, sc = mat_to_trs(zy_matrix(local))
         nd = {"name": bn["name"], "translation": t, "rotation": q}
         if max(abs(x - 1) for x in sc) > 1e-4:
             nd["scale"] = sc
@@ -242,10 +298,8 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
     mesh_nodes = []
 
     for pname, gk, mk, pal in parts:
-        try:
-            geo = parse_geometry(ix.get(gk))
-        except GeoError as e:
-            print(f"  {pname}: GEO {gk:08x} failed: {e}")
+        geo = geos.get(gk)
+        if geo is None:
             continue
         skin = geo["skin"] or []
         infl = {}
@@ -264,7 +318,8 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
                     v = remap.get(key)
                     if v is None:
                         v = remap[key] = len(vp)
-                        vp.append(zy(pts[p]))
+                        q0 = pts[p]
+                        vp.append(zy((q0[0] + dz[0], q0[1] + dz[1], q0[2] + dz[2])))
                         if nrm:
                             vn.append(zy(nrm[p]))
                         if col:
@@ -299,7 +354,7 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
         ibm = [None] * len(pal)
         for blk in skin:
             if blk["bone"] < len(pal):
-                ibm[blk["bone"]] = zy_matrix(list(blk["matrix"]))
+                ibm[blk["bone"]] = zy_matrix(m_mul(m_trans((-dz[0], -dz[1], -dz[2])), list(blk["matrix"])))
         ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
         ibm = [m or ident for m in ibm]
         skins.append({"name": pname, "joints": [bone_index[k] for k in pal]})

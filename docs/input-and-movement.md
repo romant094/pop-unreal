@@ -62,26 +62,30 @@ button glyph style (auto / Xbox / PlayStation).
 - Avoid long holds and rapid mashing; offer toggles / auto-hold (e.g. rewind, block).
 - All menus work with the same device as gameplay.
 
-## 6. Gamepad layout — PlayStation 5 DualSense (owner's choice)
+## 6. Gamepad layout (default: PlayStation 5 DualSense; Xbox supported equally)
 
-Glyphs: PlayStation by default (auto-switch to Xbox / keyboard glyphs when another device is used).
+Glyphs follow the connected/last used device (PlayStation, Xbox or keyboard); a setting can force a glyph style.
 
-| Action | DualSense | Keyboard / mouse |
-|---|---|---|
-| Move (analog speed) | Left stick | WASD (+ walk modifier) |
-| Camera | Right stick | Mouse |
-| Jump / wall-run | ✕ Cross | Space |
-| Attack | □ Square | LMB |
-| Roll / dodge | ○ Circle | Shift |
-| Vault / dagger power | △ Triangle | E |
-| Rewind (Sands of Time) | R2 (hold or toggle; adaptive-trigger resistance where supported) | RMB |
-| Block | L2 | Q |
-| Slow-motion / special dagger | R1 | F |
-| Center camera / lock-on | L1 | Tab |
-| First-person look | R3 (right stick click) | MMB |
-| Map / objectives | Touchpad press | M |
-| Pause / menu | Options | Esc |
-| Photo / quick menu | Create | F12 |
+| Action | PS5 DualSense | Xbox | Keyboard / mouse |
+|---|---|---|---|
+| Move (analog speed) | Left stick | Left stick | WASD (+ walk modifier) |
+| Camera | Right stick | Right stick | Mouse |
+| Jump / wall-run | ✕ Cross | A | Space |
+| Attack | □ Square | X | LMB |
+| Roll / dodge | ○ Circle | B | Shift |
+| Vault / dagger power | △ Triangle | Y | E |
+| Rewind (Sands of Time) | R2 (hold or toggle) | RT | RMB |
+| Block | L2 | LT | Q |
+| Slow-motion / special dagger | R1 | RB | F |
+| Center camera / lock-on | L1 | LB | Tab |
+| First-person look | R3 | RS click | MMB |
+| Map / objectives | Touchpad press | View | M |
+| Pause / menu | Options | Menu | Esc |
+| Quick menu | Create | Share | F12 |
+
+**Layout presets in settings:** "Default" (table above), "Classic PoP" (close to the original 2003 console
+layout), "Left-handed" (sticks swapped), plus "Custom": any action can be rebound per device; presets are a
+starting point and custom changes are saved per user (Enhanced Input key profiles).
 
 DualSense on PC: buttons, sticks and triggers via Unreal's standard gamepad input (SDL/Steam Input or the
 platform driver); light bar, haptics and adaptive triggers need a DualSense plugin — optional, the game must
