@@ -22,6 +22,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Back to the speed-driven locomotion blend space (after a traversal clip). */
+	void RestoreLocomotion();
+
 	/** Copy the per-user Controls settings (UPopControlSettings) into the tuning values below. */
 	void ApplyControlSettings();
 
@@ -61,6 +64,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> JumpAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> WalkAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> PauseAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> RollAction;
 
 protected:
 	virtual void BeginPlay() override;
@@ -86,6 +90,15 @@ private:
 	void WalkStarted(const FInputActionValue& Value);
 	void WalkCompleted(const FInputActionValue& Value);
 	void PausePressed(const FInputActionValue& Value);
+	void JumpPressed();
+	void JumpReleased();
+	void RollPressed();
+	TSharedPtr<class FPopTraversal> Traversal;
+	FVector2D LastStick = FVector2D::ZeroVector;
+	FVector LastStickWorld = FVector::ZeroVector;
+	bool bParkourTest = false;
+	bool bRunJumpDone = false;
+	FString ParkourScenario;
 	float BaseYawRate = 200.f, BasePitchRate = 130.f;
 	bool bToggleHolds = false;
 	void LoadDefaultInputAssets();

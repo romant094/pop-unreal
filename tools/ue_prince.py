@@ -24,6 +24,9 @@ DEST = "/Game/Pop/Characters"
 ROOT = f"{DEST}/Prince"
 EAS = unreal.EditorAssetLibrary
 LOCO = [("act_001", 0.0), ("act_003", 77.0), ("act_006", 325.0), ("act_004", 517.0)]
+# traversal clips (PopTraversal.cpp; numbers from the Prince AI behaviours): played in place, capsule moved in C++
+PARKOUR = ["act_077_0", "act_077_1", "act_078_0", "act_078_1", "act_083", "act_093", "act_094", "act_095", "act_096",
+           "act_107", "act_108", "act_117", "act_118"]
 
 
 def log(msg):
@@ -114,6 +117,15 @@ def main(argv):
         seq.set_editor_property("force_root_lock", True)
         EAS.save_loaded_asset(seq)
         samples.append((seq, speed))
+    locked = 0
+    for name in PARKOUR:
+        seq = anim(name)
+        if seq:
+            seq.set_editor_property("enable_root_motion", False)
+            seq.set_editor_property("force_root_lock", True)
+            EAS.save_loaded_asset(seq)
+            locked += 1
+    log(f"traversal clips root-locked: {locked}/{len(PARKOUR)}")
     path = f"{ROOT}/BS_Locomotion"
     if EAS.does_asset_exist(path):
         bs = unreal.load_asset(path)

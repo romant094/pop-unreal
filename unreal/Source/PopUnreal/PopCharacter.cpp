@@ -17,6 +17,7 @@
 #include "PopControlSettings.h"
 #include "PopControlsMenu.h"
 #include "PopMoveMath.h"
+#include "PopTraversal.h"
 #include "UserSettings/EnhancedInputUserSettings.h"
 #include "UnrealClient.h"
 #include "Containers/Ticker.h"
@@ -73,6 +74,7 @@ void APopCharacter::LoadDefaultInputAssets()
 	Load(JumpAction, TEXT("/Game/Pop/Input/IA_Jump.IA_Jump"));
 	Load(WalkAction, TEXT("/Game/Pop/Input/IA_Walk.IA_Walk"));
 	Load(PauseAction, TEXT("/Game/Pop/Input/IA_Pause.IA_Pause"));
+	Load(RollAction, TEXT("/Game/Pop/Input/IA_Roll.IA_Roll"));
 }
 
 void APopCharacter::BeginPlay()
@@ -81,10 +83,17 @@ void APopCharacter::BeginPlay()
 	GetCharacterMovement()->MaxWalkSpeed = RunSpeed;
 	GetCharacterMovement()->MinAnalogWalkSpeed = MinAnalogSpeed;
 	SetupVisuals();
+	Traversal = MakeShared<FPopTraversal>(this);
 	BaseYawRate = StickYawRate;
 	BasePitchRate = StickPitchRate;
 	ApplyControlSettings();
-	bAutoTest = FParse::Param(FCommandLine::Get(), TEXT("PopAutoTest"));
+	bParkourTest = FParse::Value(FCommandLine::Get(), TEXT("PopParkourTest="), ParkourScenario) || FParse::Param(FCommandLine::Get(), TEXT("PopParkourTest"));
+	if (bParkourTest)
+	{
+		if (ParkourScenario == TEXT("side")) SetActorLocation(FVector(0.f, 1420.f, 92.f));
+		if (ParkourScenario == TEXT("hang")) SetActorLocation(FVector(0.f, -1000.f, 92.f));
+	}
+	bAutoTest = bParkourTest || FParse::Param(FCommandLine::Get(), TEXT("PopAutoTest"));
 	if (FParse::Param(FCommandLine::Get(), TEXT("PopMenuTest")))
 	{
 		// open the Controls menu, switch layout presets, log bindings, screenshot, quit (core ticker runs while paused)
@@ -134,13 +143,45 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	AutoTime += DeltaSeconds;
 	// phases: settle, slow stick (walk), half stick (jog), full stick (run), turn, jump
 	struct FPhase { float End; FVector2D Stick; const TCHAR* Name; };
+	// parkour scenarios for /Game/Maps/Gym (tools/ue_gym.py); "runjump" presses Jump as soon as a wall move can start
+	static const FPhase WallUp[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {5.f, {0.f, 1.f}, TEXT("runjump")}, {9.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase Climb[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {5.f, {0.f, -1.f}, TEXT("runjump")}, {5.5f, {0.f, 0.f}, TEXT("hold")},
+		{7.f, {1.f, 0.f}, TEXT("shimmy")}, {7.5f, {0.f, 0.f}, TEXT("hold")}, {7.6f, {0.f, 0.5f}, TEXT("jump")}, {10.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase Side[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {5.f, {0.f, 1.f}, TEXT("runjump")}, {8.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase Hang[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {5.f, {-1.f, 0.f}, TEXT("runjump")}, {6.f, {0.f, 0.f}, TEXT("hold")},
+		{9.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
 		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
 	const FPhase* Cur = nullptr;
-	for (const FPhase& P : Phases)
+	TArrayView<const FPhase> List(Phases);
+	if (bParkourTest)
 	{
-		if (AutoTime < P.End) { Cur = &P; break; }
+		List = ParkourScenario == TEXT("climb") ? TArrayView<const FPhase>(Climb) : ParkourScenario == TEXT("side") ? TArrayView<const FPhase>(Side)
+			: ParkourScenario == TEXT("hang") ? TArrayView<const FPhase>(Hang) : TArrayView<const FPhase>(WallUp);
+	}
+	static int32 LastPhase = -1;
+	for (int32 I = 0; I < List.Num(); ++I)
+	{
+		if (AutoTime < List[I].End)
+		{
+			Cur = &List[I];
+			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("jump")) == 0)
+			{
+				LastStick = Cur->Stick;
+				JumpPressed();
+			}
+			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("drop")) == 0)
+			{
+				RollPressed();
+			}
+			if (bParkourTest && FCString::Strcmp(Cur->Name, TEXT("runjump")) == 0 && Traversal && !Traversal->IsActive() && !bRunJumpDone)
+			{
+				bRunJumpDone = Traversal->OnJump(Cur->Stick);
+			}
+			LastPhase = I;
+			break;
+		}
 	}
 	if (!Cur)
 	{
@@ -152,18 +193,21 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	{
 		ApplyMoveInput(Cur->Stick);
 	}
-	if (FCString::Strcmp(Cur->Name, TEXT("jump")) == 0 && AutoTime > 16.2f && AutoTime < 16.3f)
+	if (!bParkourTest && FCString::Strcmp(Cur->Name, TEXT("jump")) == 0 && AutoTime > 16.2f && AutoTime < 16.3f)
 	{
-		Jump();
+		JumpPressed();
 	}
 	if (AutoTime >= AutoNextLog)
 	{
-		AutoNextLog += 0.5f;
-		UE_LOG(LogTemp, Display, TEXT("PopAutoTest t=%.1f %s speed=%.0f cm/s pos=%s floor=%d"), AutoTime, Cur->Name,
-			GetVelocity().Size2D(), *GetActorLocation().ToCompactString(), GetCharacterMovement()->IsMovingOnGround() ? 1 : 0);
+		AutoNextLog += bParkourTest ? 0.25f : 0.5f;
+		UE_LOG(LogTemp, Display, TEXT("PopAutoTest t=%.1f %s speed=%.0f cm/s pos=%s floor=%d state=%s"), AutoTime, Cur->Name,
+			GetVelocity().Size2D(), *GetActorLocation().ToCompactString(), GetCharacterMovement()->IsMovingOnGround() ? 1 : 0,
+			Traversal ? Traversal->StateName() : TEXT("-"));
 	}
-	static const float ShotTimes[] = {3.5f, 7.5f, 10.5f, 13.5f, 16.5f};
-	if (AutoShot < UE_ARRAY_COUNT(ShotTimes) && AutoTime >= ShotTimes[AutoShot])
+	static const float NormalShots[] = {3.5f, 7.5f, 10.5f, 13.5f, 16.5f};
+	static const float ParkourShots[] = {3.f, 4.f, 5.5f, 6.5f, 8.5f};
+	const float* ShotTimes = bParkourTest ? ParkourShots : NormalShots;
+	if (AutoShot < 5 && AutoTime >= ShotTimes[AutoShot])
 	{
 		FString Dir;
 		if (!FParse::Value(FCommandLine::Get(), TEXT("PopShotDir="), Dir))
@@ -241,9 +285,10 @@ void APopCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	}
 	if (JumpAction)
 	{
-		EIC->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
-		EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+		EIC->BindAction(JumpAction, ETriggerEvent::Started, this, &APopCharacter::JumpPressed);
+		EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &APopCharacter::JumpReleased);
 	}
+	if (RollAction) EIC->BindAction(RollAction, ETriggerEvent::Started, this, &APopCharacter::RollPressed);
 	if (PauseAction) EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &APopCharacter::PausePressed);
 	if (WalkAction)
 	{
@@ -287,6 +332,12 @@ void APopCharacter::ApplyMoveInput(FVector2D In)
 	const FVector Forward = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
 	const FVector Dir = (Forward * Stick.Y + Right * Stick.X).GetSafeNormal();
+	LastStick = Stick;
+	LastStickWorld = Dir * Mag;
+	if (Traversal && Traversal->IsActive())
+	{
+		return; // the traversal state reads LastStick / LastStickWorld
+	}
 	AddMovementInput(Dir, Scale);
 }
 
@@ -328,6 +379,36 @@ void APopCharacter::WalkCompleted(const FInputActionValue& Value)
 	}
 }
 
+void APopCharacter::JumpPressed()
+{
+	if (Traversal && Traversal->OnJump(LastStick))
+	{
+		return;
+	}
+	Jump();
+}
+
+void APopCharacter::JumpReleased()
+{
+	StopJumping();
+}
+
+void APopCharacter::RollPressed()
+{
+	if (Traversal)
+	{
+		Traversal->OnDrop();
+	}
+}
+
+void APopCharacter::RestoreLocomotion()
+{
+	if (LocomotionBlendSpace && GetMesh()->GetSkeletalMeshAsset())
+	{
+		GetMesh()->PlayAnimation(LocomotionBlendSpace, true);
+	}
+}
+
 void APopCharacter::PausePressed(const FInputActionValue& Value)
 {
 	UPopControlsMenu::Toggle(Cast<APlayerController>(Controller));
@@ -356,10 +437,28 @@ void APopCharacter::Tick(float DeltaSeconds)
 	{
 		AutoTestTick(DeltaSeconds);
 	}
-	if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
+	if (Traversal)
 	{
-		Anim->SetBlendSpacePosition(FVector(GetVelocity().Size2D(), 0.f, 0.f));
+		Traversal->Tick(DeltaSeconds, LastStick, LastStickWorld);
+		// during wall moves bring the camera behind the character unless the player steers it
+		if (Traversal->IsActive() && StickLook.IsNearlyZero() && Controller)
+		{
+			FRotator CR = Controller->GetControlRotation();
+			const float TargetYaw = GetActorRotation().Yaw;
+			CR.Yaw = FMath::FixedTurn(CR.Yaw, TargetYaw, 240.f * DeltaSeconds);
+			CR.Pitch = FMath::FInterpTo(FRotator::NormalizeAxis(CR.Pitch), -20.f, DeltaSeconds, 2.f);
+			Controller->SetControlRotation(CR);
+		}
 	}
+	if (!Traversal || !Traversal->IsActive())
+	{
+		if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
+		{
+			Anim->SetBlendSpacePosition(FVector(GetVelocity().Size2D(), 0.f, 0.f));
+		}
+	}
+	LastStick = FVector2D::ZeroVector; // input arrives every frame while held
+	LastStickWorld = FVector::ZeroVector;
 	// Right stick is a rate (degrees/second), applied per frame; response curve on the magnitude.
 	const FVector2D S = PopMoveMath::RadialDeadZone(StickLook, LookDeadZoneInner, 0.95f);
 	const float Mag = S.Size();
