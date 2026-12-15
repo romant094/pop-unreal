@@ -62,20 +62,30 @@ button glyph style (auto / Xbox / PlayStation).
 - Avoid long holds and rapid mashing; offer toggles / auto-hold (e.g. rewind, block).
 - All menus work with the same device as gameplay.
 
-## 6. Starting gamepad layout (to confirm with the owner)
+## 6. Gamepad layout — PlayStation 5 DualSense (owner's choice)
 
-| Action | Gamepad | Keyboard / mouse |
+Glyphs: PlayStation by default (auto-switch to Xbox / keyboard glyphs when another device is used).
+
+| Action | DualSense | Keyboard / mouse |
 |---|---|---|
-| Move (analog) | Left stick | WASD (+ walk modifier) |
+| Move (analog speed) | Left stick | WASD (+ walk modifier) |
 | Camera | Right stick | Mouse |
-| Jump / wall-run | A / Cross | Space |
-| Attack | X / Square | LMB |
-| Roll / dodge | B / Circle | Shift |
-| Dagger power / vault | Y / Triangle | E |
-| Rewind (Sands of Time) | Right trigger (hold or toggle) | RMB |
-| Block / special | Left trigger | Q |
-| First-person look | Right stick click | MMB |
-| Pause / menu | Start / Options | Esc |
+| Jump / wall-run | ✕ Cross | Space |
+| Attack | □ Square | LMB |
+| Roll / dodge | ○ Circle | Shift |
+| Vault / dagger power | △ Triangle | E |
+| Rewind (Sands of Time) | R2 (hold or toggle; adaptive-trigger resistance where supported) | RMB |
+| Block | L2 | Q |
+| Slow-motion / special dagger | R1 | F |
+| Center camera / lock-on | L1 | Tab |
+| First-person look | R3 (right stick click) | MMB |
+| Map / objectives | Touchpad press | M |
+| Pause / menu | Options | Esc |
+| Photo / quick menu | Create | F12 |
+
+DualSense on PC: buttons, sticks and triggers via Unreal's standard gamepad input (SDL/Steam Input or the
+platform driver); light bar, haptics and adaptive triggers need a DualSense plugin — optional, the game must
+work fully without them. Vibration and trigger effects get on/off + strength in settings.
 
 ## Sources
 
