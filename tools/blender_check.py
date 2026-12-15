@@ -3,7 +3,7 @@
 Imports every *.gltf in GLTF_DIR into an empty scene, prints one line per file
 (bones, skinned meshes, vertex groups, weightless vertices) and a total. For RENDER_NAME renders
 OUT_DIR/<name>_rest.png and, with --bone, OUT_DIR/<name>_posed.png (bone rotated around local Z).
-With --anim, also renders the first animation at a few frames.
+With --anim F1,F2 [--action NAME], also renders that animation (default: first) at those frames.
 """
 import glob, math, os, sys
 import bpy
@@ -15,6 +15,7 @@ render_name = argv[2] if len(argv) > 2 and not argv[2].startswith("--") else Non
 bone = argv[argv.index("--bone") + 1] if "--bone" in argv else None
 angle = float(argv[argv.index("--angle") + 1]) if "--angle" in argv else 60.0
 anim_frames = [int(x) for x in argv[argv.index("--anim") + 1].split(",")] if "--anim" in argv else []
+action_name = argv[argv.index("--action") + 1] if "--action" in argv else None
 os.makedirs(out, exist_ok=True)
 
 
@@ -79,7 +80,8 @@ for f in files:
             bpy.context.view_layer.update()
             render(os.path.join(out, f"{name}_posed.png"), meshes)
         if anim_frames and bpy.data.actions:
-            act = bpy.data.actions[0]
+            acts = [a for a in bpy.data.actions if action_name and a.name.startswith(action_name)]
+            act = acts[0] if acts else bpy.data.actions[0]
             for a in arms:
                 a.animation_data_create(); a.animation_data.action = act
             for fr in anim_frames:

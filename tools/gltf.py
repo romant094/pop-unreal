@@ -116,7 +116,7 @@ class Builder:
         if ctype == UBYTE and (ncomp * 1) % 4:
             raise ValueError("byte attributes must be 4-aligned")
         acc = {"bufferView": self._view(data, ARRAY_BUFFER), "componentType": ctype, "count": len(values),
-               "type": {2: "VEC2", 3: "VEC3", 4: "VEC4"}[ncomp]}
+               "type": {1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4", 16: "MAT4"}[ncomp]}
         if normalized:
             acc["normalized"] = True
         if minmax:

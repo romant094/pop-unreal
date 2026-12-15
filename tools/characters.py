@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from geometry import GeoError, parse_geometry  # noqa: E402
 from gltf import FLOAT, UBYTE, Builder, TEX_SUB, copy_texture, texture_alpha, zy, zy_matrix  # noqa: E402
 from jade import Index  # noqa: E402
+import anims  # noqa: E402
 from level import gao_info, material_texture  # noqa: E402
 
 SKIN_MARK = 0xC0DE2002
@@ -85,7 +86,7 @@ def scan(ix):
         for j in range(e, len(d) - 3):
             v = struct.unpack_from("<I", d, j)[0]
             if v in ptr:
-                owners.setdefault(ptr[v], []).append(name)
+                owners.setdefault(ptr[v], []).append((name, k))
             if vis is None and v > 0x01000000 and v in ix.loc:
                 r = ix.get(v)
                 if is_skinned_geo(r):
@@ -144,7 +145,59 @@ def char_name(bones, owners, mesh_names):
     return bones[0]["name"].replace("B_", "").split(" ")[0]
 
 
-def export_character(ix, name, bones, parts, outdir, tex_dir):
+def mat_to_trs(m):
+    """Column-major 4x4 (rotation + uniform-ish scale + translation) -> (t, quat xyzw, scale)."""
+    cols = [m[0:3], m[4:7], m[8:11]]
+    sc = [sum(c * c for c in col) ** 0.5 or 1.0 for col in cols]
+    r = [[cols[c][r] / sc[c] for c in range(3)] for r in range(3)]  # r[row][col]
+    tr = r[0][0] + r[1][1] + r[2][2]
+    if tr > 0:
+        s = (tr + 1.0) ** 0.5 * 2
+        q = ((r[2][1] - r[1][2]) / s, (r[0][2] - r[2][0]) / s, (r[1][0] - r[0][1]) / s, 0.25 * s)
+    elif r[0][0] > r[1][1] and r[0][0] > r[2][2]:
+        s = (1.0 + r[0][0] - r[1][1] - r[2][2]) ** 0.5 * 2
+        q = (0.25 * s, (r[0][1] + r[1][0]) / s, (r[0][2] + r[2][0]) / s, (r[2][1] - r[1][2]) / s)
+    elif r[1][1] > r[2][2]:
+        s = (1.0 + r[1][1] - r[0][0] - r[2][2]) ** 0.5 * 2
+        q = ((r[0][1] + r[1][0]) / s, 0.25 * s, (r[1][2] + r[2][1]) / s, (r[0][2] - r[2][0]) / s)
+    else:
+        s = (1.0 + r[2][2] - r[0][0] - r[1][1]) ** 0.5 * 2
+        q = ((r[0][2] + r[2][0]) / s, (r[1][2] + r[2][1]) / s, 0.25 * s, (r[1][0] - r[0][1]) / s)
+    return list(m[12:15]), list(q), sc
+
+
+def zy_quat(q):
+    """Jade quaternion (column-vector rotation, Z-up) -> glTF Y-up: vector part through zy."""
+    return (q[0], q[2], -q[1], q[3])
+
+
+def add_animations(b, nodes, root_node, bones, clips):
+    """clips: [(name, {gizmo: {'rot': [(t, q)], 'pos': [(t, v)]}})] -> glTF animations."""
+    out = []
+    for name, ch in clips:
+        samplers, channels = [], []
+        for g, keys in sorted(ch.items()):
+            node = root_node if g == 0xFFFF else (g if g < len(bones) else None)
+            if node is None:
+                continue
+            for path, ks in (("rotation", keys["rot"]), ("translation", keys["pos"])):
+                if not ks:
+                    continue
+                times = [(t,) for t, _ in ks]
+                if path == "rotation":
+                    vals = [zy_quat(q) for _, q in ks]
+                else:
+                    vals = [zy(v) for _, v in ks]
+                ti = b.attr(times, 1, minmax=True)
+                vi = b.attr(vals, 4 if path == "rotation" else 3)
+                samplers.append({"input": ti, "output": vi, "interpolation": "LINEAR"})
+                channels.append({"sampler": len(samplers) - 1, "target": {"node": node, "path": path}})
+        if channels:
+            out.append({"name": name, "samplers": samplers, "channels": channels})
+    return out
+
+
+def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
     b = Builder()
     nodes, meshes, skins, materials, images, textures = [], [], [], [], [], []
     mat_of, tex_of = {}, {}
@@ -176,7 +229,11 @@ def export_character(ix, name, bones, parts, outdir, tex_dir):
         return mat_of[tk]
 
     for i, bn in enumerate(bones):
-        nodes.append({"name": bn["name"], "matrix": zy_matrix(bn["matrix"])})
+        t, q, sc = mat_to_trs(zy_matrix(bn["matrix"]))
+        nd = {"name": bn["name"], "translation": t, "rotation": q}
+        if max(abs(x - 1) for x in sc) > 1e-4:
+            nd["scale"] = sc
+        nodes.append(nd)
     for i, bn in enumerate(bones):
         if bn["parent"] >= 0:
             nodes[bn["parent"]].setdefault("children", []).append(i)
@@ -265,11 +322,15 @@ def export_character(ix, name, bones, parts, outdir, tex_dir):
         return None
     nodes.append({"name": name, "children": roots + mesh_nodes,
                   "extras": {"units": "metres, Y-up (converted from Jade Z-up)"}})
+    animations = add_animations(b, nodes, len(nodes) - 1, bones, clips or [])
+    stats["anims"] = len(animations)
     gl = {"asset": {"version": "2.0", "generator": "pop-unreal tools/characters.py"},
           "scene": 0, "scenes": [{"name": name, "nodes": [len(nodes) - 1]}],
           "nodes": nodes, "meshes": meshes, "skins": skins, "materials": materials,
           "accessors": b.accessors, "bufferViews": b.views,
           "buffers": [{"uri": f"{name}.bin", "byteLength": len(b.bin)}]}
+    if animations:
+        gl["animations"] = animations
     if textures:
         gl["textures"], gl["images"] = textures, images
         gl["samplers"] = [{"wrapS": 10497, "wrapT": 10497}]
@@ -286,6 +347,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--tex-src")
     ap.add_argument("--only", help="export only characters whose name contains this")
+    ap.add_argument("--no-anims", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
     ix = Index(a.root)
@@ -300,11 +362,13 @@ def main():
             by_skel.setdefault(s, []).append((mname.rsplit(".gao", 1)[0], gk, mk, pal))
     used, summary = set(), []
     log = open(os.path.join(a.outdir, "_export.log"), "w")
+    anim_fail = [0]
     for s, parts in sorted(by_skel.items(), key=lambda kv: (-len(skels[kv[0]]), kv[0])):
         bones = skeleton(ix, gao, skels[s])
         for bn, k in zip(bones, skels[s]):
             bn["key"] = k
-        name = char_name(bones, owners.get(s, []), [p[0] + ".gao" for p in parts])
+        own = owners.get(s, [])
+        name = char_name(bones, [n for n, _ in own], [p[0] + ".gao" for p in parts])
         if name in used:  # second skeleton of the same character (hair, face): tag with its root bone
             root = "".join(c if c.isalnum() else "_" for c in bones[0]["name"].replace("B_", ""))
             name = f"{name}_{root}"
@@ -314,15 +378,33 @@ def main():
         used.add(name)
         if a.only and a.only.lower() not in name.lower():
             continue
+        clips = []
+        if not a.no_anims:
+            kit = anims.find_kit(ix, [gao[k] for _, k in own])
+            if kit:
+                for ai, ak in enumerate(struct.unpack_from(f"<{len(ix.get(kit)) // 4}I", ix.get(kit))):
+                    if not ak or ak not in ix.loc:
+                        continue
+                    try:
+                        act = anims.parse_action(ix.get(ak))
+                        for ii, it in enumerate(act["items"]):
+                            tk = it["tracklists"][0]
+                            if tk in ix.loc:
+                                nm = f"act_{ai:03d}" + (f"_{ii}" if len(act["items"]) > 1 else "")
+                                clips.append((nm, anims.clip(anims.parse_tracklist(ix.get(tk)), it["freq"])))
+                    except (anims.AnimError, struct.error) as e:
+                        anim_fail[0] += 1
         try:
-            st = export_character(ix, name, bones, parts, a.outdir, tex_dir)
+            st = export_character(ix, name, bones, parts, a.outdir, tex_dir, clips)
         except Exception as e:  # keep the batch going
             print(f"{name}: FAILED {type(e).__name__}: {e}", flush=True)
             continue
         if st:
             summary.append((name, len(bones), st))
             log.write(f"{name}: {len(bones)} bones, {st['parts']} parts, {st['verts']} verts, "
-                      f"{st['tris']} tris, max influences {st['max_infl']}\n")
+                      f"{st['tris']} tris, max influences {st['max_infl']}, {st['anims']} animations\n")
+    print(f"animations: {sum(st['anims'] for _, _, st in summary)} in "
+          f"{sum(1 for _, _, st in summary if st['anims'])} characters, {anim_fail[0]} actions failed")
     print(f"{len(summary)} characters, {len(meshes)} skinned mesh gao with palette, "
           f"{sum(len(p) for p in by_skel.values())} matched to a skeleton ({time.time() - t0:.0f}s); "
           f"details in {os.path.join(a.outdir, '_export.log')}")

@@ -18,7 +18,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.6 | Levels → glTF (nodes, instancing, alpha, vertex colours) | ✅ | `tools/gltf.py`, `extracted/gltf/` (+ shared `textures/`, 2058 PNG), Y-up baked into data (no root rotation), `_parked` dropped (`--keep-parked`); 337/337 pass `tools/gltf_check.py` |
 | 1.7 | Sound banks → WAV | ✅ | `tools/sound.py`, 1783 files, 2.2 h; bit-exact vs vgmstream. Layered/segmented sound events not assembled |
 | 1.8 | Skeletons + skinning weights → glTF skin | ✅ | `tools/characters.py` → `extracted/characters/` (31: Prince, Farah, Vizier, 15 sand enemies, guards, faces…); Blender check `tools/blender_check.py`: 31/31 import, 0 weightless verts, posed bone deforms mesh. Skinned ropes (11 GEO) fail to parse; 620 cloth/foliage meshes with skin but no palette stay static in levels |
-| 1.9 | Animations (Prince, enemies, objects) | ⬜ | Format unknown |
+| 1.9 | Animations (Prince, enemies, objects) | ✅ | `tools/anims.py` (action kit → action → track list → keys), exported by `characters.py` as glTF animations `act_NNN`: 1853 clips in 28 characters (Prince 653), 0 parse failures. Prince locomotion: act_003 walk 0.77 m/s, act_006 jog 3.3, act_004/005 run 5.2/4.7, act_199/200 side steps. Root motion on the character root node. Action names are not in the data (only kit indices) |
 | 1.10 | Collision meshes | ⬜ | |
 | 1.11 | Lights, fog, sky parameters | ⬜ | |
 | 1.12 | Map sound events to objects (which sound plays where) | ⬜ | `_sounds.json` has ids only |
@@ -64,3 +64,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: devmac fans: both on CPU Core Average 50→80 °C (was Airport Proximity), autostart on. Load test 10× `yes` 2 min: CPU 41→56 °C, fans 1507/1511 → 1724/1747 rpm, back to ~1490 after.
 - 2026-12-15: glTF fixes: textures copied into `extracted/gltf/textures/` (UE 5.9 rejects `../`), Z-up→Y-up baked into vertices and node matrices (previews pixel-identical), parked objects dropped. UE re-import 0101_Entree: 207 meshes, 249 actors, 0 actors with −90° roll; `ue_import.py` no longer stages.
 - 2026-12-15: skeletons/skins: skeleton = u32 list of bone .gao (parent = first bone key inside the bone record, local matrix as in any .gao); mesh .gao → GEO or LOD list (type 8) + palette (n × key, i); GEO skin matrices are inverse bind. Research scripts in `tools/research/`.
+- 2026-12-15: animations: format from Ray1Map's Jade serializers (EVE track lists; PoP SoT: quaternion = 4×i16/32767, track gizmo = bone index, 0xFFFF = object root); track data length = in-memory size, events parsed sequentially. Blender renders of Prince run / Farah idle look right.

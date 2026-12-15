@@ -14,7 +14,7 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/sound/wav/` | All 1783 sounds as WAV + `_sounds.json` (bank, id, rate, loop). |
 | `extracted/levels/` | Each world (`*_wow_*.bin`) as one OBJ + MTL, textures referenced from `../textures/`. |
 | `extracted/gltf/` | Each world as glTF 2.0 (`.gltf` + `.bin`, Y-up), used textures in `textures/`: one node per object, shared meshes, materials. **Import this into Unreal.** |
-| `extracted/characters/` | Skinned characters as glTF (skeleton, skins, JOINTS/WEIGHTS), `characters.py`. |
+| `extracted/characters/` | Skinned characters as glTF (skeleton, skins, JOINTS/WEIGHTS, animations `act_NNN`), `characters.py`. |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline
@@ -56,6 +56,11 @@ python3 tools/sound.py extract extracted/sound/banks extracted/sound/wav  # ~3 s
 9. **Skeletons / skins** — skeleton = record of u32 bone `.gao` keys (via an 8-byte pointer record);
    bone parent = first other bone key inside the bone record; skinned mesh `.gao` → GEO (or LOD list, type 8
    record) + palette `n × (bone key, index)`; GEO skin matrices = inverse bind (mesh → bone). → `characters.py`
+
+10. **Animations** — action kit (u32 action keys) → action (u8 items, u8 loop, 50-byte items: 8 track list keys,
+   f32 frequency, shape...) → track list (EVE: u16 tracks; track u16 flags, u16 gizmo = bone index or 0xFFFF root,
+   u32 in-memory size, events). Interpolation keys: quaternion 4×i16/32767, translation f32[3]. Layout from
+   Ray1Map's Jade serializers (github.com/BinarySerializer/Ray1Map). → `anims.py`, `characters.py`
 
 Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → scale by 100 on import.
 
