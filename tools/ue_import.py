@@ -118,4 +118,5 @@ def main(argv):
             json.dump(rep, f, indent=1)
 
 
-main(sys.argv[1:])
+if __name__ == "__main__":  # (tools/ue_batch.py imports this module)
+    main(sys.argv[1:])

@@ -18,7 +18,8 @@ For a level: every material slot of every static mesh under /Game/Levels/<name>/
 the slot after the glTF material) gets MI_<glTF material name>, an instance of the master chosen from the glTF
 alphaMode / extras.jade_blend / jade_colorop, saved under /Game/Levels/<name>/PopMaterials. Nanite is switched off
 for meshes with translucent slots (Nanite does not render translucency). Material overrides that Interchange put on
-the actors of /Game/Maps/<name> are removed.
+the actors of /Game/Maps/<name> are removed. Textures are shared by all levels in /Game/Pop/Textures/<key>: the level's
+own copies are moved there (first level that uses a texture) or deleted; Interchange's materials are deleted.
 
 Headless:
   UnrealEditor-Cmd PopUnreal.uproject -run=pythonscript -script="/abs/tools/ue_materials.py [GLTF ...]"
@@ -32,6 +33,7 @@ import unreal
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAT_DIR = "/Game/Pop/Materials"
+TEX_DIR = "/Game/Pop/Textures"
 MEL = unreal.MaterialEditingLibrary
 EAS = unreal.EditorAssetLibrary
 MODES = {"OPAQUE": ("M_Pop_Opaque", unreal.BlendMode.BLEND_OPAQUE),
@@ -169,6 +171,25 @@ def make_instance(parent, folder, name, texture, tint, cutoff=None, full_light=F
     return mi
 
 
+def shared_texture(root, key, moves):
+    """Textures are shared by all levels in TEX_DIR/<key>: use it if an earlier level brought it, else move this
+    level's copy there first (its only referencers are Interchange's materials, deleted in share_textures())."""
+    shared = f"{TEX_DIR}/{key}"
+    if not EAS.does_asset_exist(shared):
+        EAS.rename_asset(f"{root}/Textures/{key}", shared)
+        moves.append(shared)
+    return unreal.load_asset(shared)
+
+
+def share_textures(root, moves):
+    """Delete Interchange's materials (no longer used) and the level's texture folder (duplicates, redirectors)."""
+    for sub in ("Materials", "Textures"):
+        if EAS.does_directory_exist(f"{root}/{sub}"):
+            EAS.delete_directory(f"{root}/{sub}")
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(False, True)
+    return len(moves)
+
+
 def apply_level(gltf, ms):
     name = os.path.splitext(os.path.basename(gltf))[0]
     root = f"/Game/Levels/{name}"
@@ -188,7 +209,7 @@ def apply_level(gltf, ms):
                              "cutoff": mat.get("alphaCutoff") if mode == "MASK" else None,
                              "full": ex.get("jade_colorop") == FULL_LIGHT,
                              "tint": None if t else pbr.get("baseColorFactor")}
-    cache, stats = {}, {"meshes": 0, "slots": 0, "unmatched": 0, "nanite_off": 0}
+    cache, moves, stats = {}, [], {"meshes": 0, "slots": 0, "unmatched": 0, "nanite_off": 0}
     for path in EAS.list_assets(f"{root}/StaticMeshes", recursive=True, include_folder=False):
         sm = unreal.load_asset(path)
         if not isinstance(sm, unreal.StaticMesh):
@@ -203,7 +224,7 @@ def apply_level(gltf, ms):
                 continue
             translucent |= it["mode"] not in ("OPAQUE", "MASK")
             if src not in cache:
-                texture = unreal.load_asset(f"{root}/Textures/{it['key']}") if it["key"] else None
+                texture = shared_texture(root, it["key"], moves) if it["key"] else None
                 cache[src] = make_instance(ms[it["mode"]], folder, "MI_" + src, texture, it["tint"], it["cutoff"], it["full"])
             if sl.get_editor_property("material_interface") != cache[src]:
                 sm.set_material(i, cache[src])  # (struct items of static_materials are copies)
@@ -219,9 +240,10 @@ def apply_level(gltf, ms):
         if changed:
             EAS.save_loaded_asset(sm)
     stats["actors"] = clear_overrides(name, root)
+    stats["textures_new"] = share_textures(root, moves)
     log(f"{name}: {stats['meshes']} meshes, {stats['slots']} slots -> {len(cache)} instances, "
         f"{stats['unmatched']} unmatched slots, nanite off on {stats['nanite_off']} translucent meshes, "
-        f"overrides cleared on {stats['actors']} actors")
+        f"overrides cleared on {stats['actors']} actors, {stats['textures_new']} new shared textures")
     return stats
 
 
@@ -251,4 +273,5 @@ def main(argv):
         apply_level(gl, ms)
 
 
-main(sys.argv[1:])
+if __name__ == "__main__":  # (tools/ue_batch.py imports this module)
+    main(sys.argv[1:])
