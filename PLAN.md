@@ -30,9 +30,9 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 
 | # | Task | Status |
 |---|---|---|
-| 2.0 | devmac setup: git, git-lfs, Python 3.12, uv, ffmpeg, vgmstream, ImageMagick, Blender 5.3 | ✅ |
-| 2.1 | Import one level glTF, check scale, axes, materials | ⬜ |
-| 2.2 | Master material: texture × vertex colour, alpha modes | ⬜ |
+| 2.0 | devmac setup: git, git-lfs, Python 3.12, uv, ffmpeg, vgmstream, ImageMagick, Blender 5.3 | ✅ (git remote, cliclick, UE project `~/Documents/projects/PopUnreal`); 🔶 fans: Macs Fan Control waits for Accessibility permission |
+| 2.1 | Import one level glTF, check scale, axes, materials | ✅ `tools/ue_import.py`: 0101_Entree → 209 meshes, 251 actors, 75 textures; ×100, Z-up OK |
+| 2.2 | Master material: texture × vertex colour, alpha modes | ⬜ Interchange uses MI_Default_* (ignores COLOR_0); 27 BLEND + 6 MASK + 42 OPAQUE; Nanite is on for translucent meshes too |
 | 2.3 | Batch import of all levels (Python in editor or Unreal MCP) | ⬜ |
 | 2.4 | Lighting: Lumen + game fog/sky values | ⬜ |
 | 2.5 | Audio: WAV → Sound Waves, ambient zones | ⬜ |
@@ -60,3 +60,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 
 - 2026-12-14: extraction pipeline, textures, meshes, OBJ levels, previews, sound → WAV, glTF export of all levels.
 - 2026-12-15: project copied to devmac; dev tools installed there; sound decoder verified bit-exact against vgmstream.
+- 2026-12-15: devmac: origin remote, UE project PopUnreal, level 0101_Entree imported via Interchange (UE 5.9 blocks `../` image URIs, so the script stages glTF + textures in `scratch/ue_stage/`). Screenshot `scratch/ue_0101.png`.
