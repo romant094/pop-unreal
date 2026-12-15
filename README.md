@@ -16,6 +16,7 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/gltf/` | Each world as glTF 2.0 (`.gltf` + `.bin`, Y-up), used textures in `textures/`: one node per object, shared meshes, materials. **Import this into Unreal.** |
 | `extracted/characters/` | Skinned characters as glTF (skeleton, skins, JOINTS/WEIGHTS, animations `act_NNN`), `characters.py`. |
 | `extracted/collision/` | Collision per world as glTF, nodes `UCX_<object>`, `collision.py`. |
+| `extracted/scene/` | Lights and fog per world as JSON, `scene.py`. |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline
@@ -65,6 +66,9 @@ python3 tools/sound.py extract extracted/sound/banks extracted/sound/wav  # ~3 s
 
 11. **Collision** — ColMap (u8 count, 3 bytes flags, u32 Cob keys) → Cob (u32 material, u8 shape: 1 box, 2 sphere,
    3 cylinder, 5 indexed triangles with elements of i16[3]), in object space. → `collision.py`
+
+12. **Lights / fog** — GRO record type 2: u32 version, u32 bits (light type 0 omni, 1 direct, 2 spot, 3 fog,
+   5 ambient + flags), u32 colour, [specular], f32 near, far, cone angles, intensity. Fog = light type 3. → `scene.py`
 
 Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → scale by 100 on import.
 
