@@ -12,7 +12,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 |---|---|---|---|
 | 1.1 | Game files from GOG-based repack, hash check | ✅ | `game/` (repack deleted, bonus in `bonus/`) |
 | 1.2 | BIG archive + LZO unpacking | ✅ | `tools/bf.py`, `tools/lzo.py` → `extracted/prince/` |
-| 1.3 | Textures (DXT1/5, BGRA, P8) | 🔶 | 2320/2381; format 11 (57, fonts/UI?) and 4 odd records not decoded |
+| 1.3 | Textures (DXT1/5, BGRA, P8, P4, TGA, raw) | ✅ | 2379/2381 to PNG + 2 animated textures (frame lists in `_textures.json`). Format 11 = AlphaIntensity_4 (4 bpp, high nibble first, palette or intensity=alpha) — mostly shadow/lightmap-like atlases; odd records were TGA (1), raw 8 bpp (1), animated (2) |
 | 1.4 | Static meshes (GEO), incl. skinned in bind pose | ✅ | ~97 % of records parse; `tools/geometry.py` |
 | 1.5 | Levels: objects, matrices, materials → OBJ + preview | ✅ | 337 worlds, `extracted/levels/`, `previews/` |
 | 1.6 | Levels → glTF (nodes, instancing, alpha, vertex colours) | ✅ | `tools/gltf.py`, `extracted/gltf/` (+ shared `textures/`, 2058 PNG), Y-up baked into data (no root rotation), `_parked` dropped (`--keep-parked`); 337/337 pass `tools/gltf_check.py` |
@@ -22,7 +22,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.10 | Collision meshes | ✅ | `tools/collision.py` → `extracted/collision/<world>.gltf` (nodes `UCX_<object>`, object matrices): 235/337 worlds, 2749 objects (2501 triangle meshes, 219 cylinders, 29 boxes), 208k triangles. Detection zones (ZDM/ZDE) and game materials not exported |
 | 1.11 | Lights, fog, sky parameters | ✅ | `tools/scene.py` → `extracted/scene/<world>.json`: 258/337 worlds, 4938 lights (4012 omni, 779 ambient, 116 spot, 31 direct), 434 fog volumes (colour, start, end); names agree with parsed types in 3103 of ~3300 hinted cases. Sky: only object names (88; sky domes are ordinary geometry in the level glTF); fog sub-volumes/links not parsed |
 | 1.12 | Map sound events to objects (which sound plays where) | 🔶 | Not in the static data: no bank names or Dare ids in Jade records (numpy scan: only coincidental hits; 18 in animation AI events), sounds are started by compiled AI code. Needs AI decoding (1.14); decision: map by hand per level later (bank names: prince, traps, amb_fx, vo_*…) |
-| 1.13 | `POPData.BF` (menus, fonts), texture format 11 | ⬜ | Low priority |
+| 1.13 | `POPData.BF` (menus, fonts), texture format 11 | 🔶 | `tools/popdata.py` → `extracted/popdata/`: 80 files (63 DDS UI textures, all readable; 3 `.mgm` menus = XML-like text; 12 `.mft` fonts, binary `Magm`, not decoded; gamepads/localisation `.dat`) |
 | 1.14 | Scripts / AI / triggers (Jade AI) | ⬜ | Hard; may be rewritten in Blueprints instead |
 | 1.15 | Videos (Bink `.int`) | ⬜ | Needs a decoder (install) |
 
@@ -68,3 +68,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: collision: ColMap (u8 n + cob keys) → Cob (material, shape type, triangles/box/sphere/cylinder), layout from Ray1Map; 0101_Entree collision sits inside the visual bounds (playable area).
 - 2026-12-15: lights: GRO type 2 record (version, 4-bit light type + flags, colour, near/far, spot angles, intensity), placed by the .gao that points to it; fog is light type 3 (near/far = start/end).
 - 2026-12-15: sound: sequence/layer resources (section2 types 12/13) assembled like vgmstream ubi_sb.c (layer block version 4: header block + fixed blocks with per-layer sizes; the bank's +0x60 is not the stream size on PC). Sound→object mapping not possible without AI.
+- 2026-12-15: textures: format codes from Ray1Map (TexFileType at +0x0A, JTX format at +0x28); format 11 = AlphaIntensity_4. POPData.BF: flat table (offset relative to table end, size, name).

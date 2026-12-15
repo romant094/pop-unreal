@@ -93,8 +93,8 @@ def decode_dxt(src, w, h, fmt):
     return out
 
 
-def decode_indexed(src, w, h, palette_rgba, bits=8):
-    """palette_rgba: list of (r, g, b, a). bits: 8 or 4 (low nibble first)."""
+def decode_indexed(src, w, h, palette_rgba, bits=8, high_first=False):
+    """palette_rgba: list of (r, g, b, a). bits: 8 or 4 (low nibble first unless high_first)."""
     out = bytearray(w * h * 4)
     n = w * h
     for i in range(n):
@@ -102,7 +102,8 @@ def decode_indexed(src, w, h, palette_rgba, bits=8):
             idx = src[i]
         else:
             b = src[i >> 1]
-            idx = (b & 15) if (i & 1) == 0 else (b >> 4)
+            first, second = ((b >> 4), (b & 15)) if high_first else ((b & 15), (b >> 4))
+            idx = first if (i & 1) == 0 else second
         out[i * 4:i * 4 + 4] = bytes(palette_rgba[idx])
     return out
 

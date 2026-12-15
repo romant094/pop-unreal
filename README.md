@@ -18,6 +18,7 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/collision/` | Collision per world as glTF, nodes `UCX_<object>`, `collision.py`. |
 | `extracted/scene/` | Lights and fog per world as JSON, `scene.py`. |
 | `extracted/sound/events/` | Assembled sequences and layered streams + `_events.json`, `sound_events.py`. |
+| `extracted/popdata/` | Files from `POPData.BF` (UI DDS, menus, fonts), `popdata.py`. |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline
@@ -42,8 +43,8 @@ python3 tools/sound.py extract extracted/sound/banks extracted/sound/wav  # ~3 s
    The key is the engine resource ID; shared resources are copied into every world that uses them.
    A key can appear twice (descriptor first, full record later). → `jade.py`
 4. **Textures** — magic `0xCAD01234` at +0x18; pixel format at +0x28:
-   0 BGRA8888, 1 P8 + BGRA palette record, 5 DXT1, 7 DXT5, 11 unknown 4bpp (57 textures, not decoded).
-   2320 of 2381 exported. → `textures.py`
+   0 BGRA8888, 1 P8 + BGRA palette record, 5 DXT1, 7 DXT5, 11 AlphaIntensity_4 (4 bpp); file type at +0x0A
+   (10 JTX, 1 TGA, 6 raw, 9 animated). 2379 of 2381 exported (+2 animated frame lists). → `textures.py`
 5. **Geometry (GEO)** — header `01 00 00 00 07 00 00 00`; points, optional normals, colours,
    UVs, element table (triangles per material index), 16-byte triangles; optional skin block
    (marker `0xC0DE2002`, bones with 4x4 matrix and vertex weights). ~97% of records parse. → `geometry.py`
@@ -75,7 +76,7 @@ Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → sca
 
 ## Known gaps
 
-- `POPData.BF` (menus, fonts, gamepad config) — different format, not parsed.
+- `POPData.BF`: extracted by `popdata.py` (DDS, menus as text); `.mft` fonts not decoded.
 - Texture format 11 (fonts/UI?), animations, skeletons, collision, lights, scripts (AI, triggers).
 - Objects without a direct GEO reference (e.g. animated/skinned actors that use a skeleton) are not placed.
 - Objects parked far away (`z = -2000`, pooled breakables) are dropped by `gltf.py` (`--keep-parked` keeps them).
