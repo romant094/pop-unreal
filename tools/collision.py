@@ -12,7 +12,17 @@ Format (PoP: The Sands of Time PC; layout from Ray1Map's Jade COL serializers):
                          u32 nelements, elements: u16 ntris, u16 flags, u32 material id, ntris x i16[3];
                          then per element ntris x i16[3] proximity data, then a BSP (OK3) if flags & 8.
           Coordinates are in the object's local space (same matrix as the visual).
-Output: OUTDIR/<world>.gltf + .bin; one node per collision object, named UCX_<object>, Y-up like gltf.py.
+  GameMat u32 n, u32 ids[n], n x (u32 custom bits, f32 slide, f32 rebound, u8 sound, u8, u16) = surface
+          properties; a triangle element's material id selects the entry (slide/rebound/sound type).
+  Zones   (detection zones ZDM/ZDE, triggers) COL_Instance: u32 ColSet key, u8 count, u8 shared, u8 specific,
+          [u8 priority, specific ZDx..., i16 activation, i16 specific, i16 crossable, i16 flags, u8 max/min LOD];
+          ColSet: u8 count, u8 flag, u8 AI indices[16], ZDx[count] (shared zones).
+          ZDx: u8 flag, u8 shape (1 box, 2 sphere, 3 cylinder), u8 bone index, u8 design, u32 name length
+          (name not stored in binary data), shape as for Cob (without the faces count).
+Output: OUTDIR/<world>.gltf + .bin; one node per collision object, named UCX_<object>, Y-up like gltf.py;
+  one primitive per game material id with extras {"game_material": {id, slide, rebound, sound, bits}};
+  zone nodes ZDX_<object>_<i> (extras: shape, design, bone, shared/specific) under node "<world>_zones";
+  OUTDIR/<world>_zones.json with the same zone data (Jade space) for gameplay.
 Boxes and cylinders become closed meshes, spheres become 8x6 UV spheres.
 
 Usage: collision.py UNPACKED_ROOT all|WOW_FILE OUTDIR [--max-dist 1000]
@@ -61,19 +71,96 @@ def parse_cob(d):
             o += 4 + 12 * nf
             ne = struct.unpack_from("<I", d, o)[0]
             o += 4
-            tris = []
+            tris, mats = [], []
             for _ in range(ne):
-                nt, _flags, _mat = struct.unpack_from("<HHI", d, o)
+                nt, _flags, mat = struct.unpack_from("<HHI", d, o)
                 o += 8
                 for t in range(nt):
                     a, b, c = struct.unpack_from("<3h", d, o + 6 * t)
                     if max(a, b, c) < nv and min(a, b, c) >= 0:
                         tris.append((a, b, c))
+                        mats.append(mat)
                 o += 6 * nt
-            return {"type": "triangles", "verts": verts, "tris": tris}
+            return {"type": "triangles", "verts": verts, "tris": tris, "mats": mats,
+                    "gamemat": struct.unpack_from("<I", d, 0)[0]}
     except struct.error:
         return None
     return {"type": f"other{typ}"}
+
+
+def parse_gamemat(d):
+    """-> {id: {...}} or None."""
+    if d is None or len(d) < 4:
+        return None
+    n = struct.unpack_from("<I", d, 0)[0]
+    if n == 0 or n > 256 or len(d) != 4 + 20 * n:
+        return None
+    ids = struct.unpack_from(f"<{n}I", d, 4)
+    out = {}
+    for i, mid in enumerate(ids):
+        bits, slide, reb, snd = struct.unpack_from("<IffB", d, 4 + 4 * n + 16 * i)
+        out[mid] = {"id": mid, "bits": bits, "slide": round(slide, 4), "rebound": round(reb, 4), "sound": snd}
+    return out
+
+
+ZSIZE = {1: 24, 2: 16, 3: 20}
+
+
+def parse_zdx_list(d, o, n):
+    """n ZDx from offset o -> (zones, end) or (None, o)."""
+    zones = []
+    for _ in range(n):
+        if o + 8 > len(d):
+            return None, o
+        flag, typ, bone, design, _nl = struct.unpack_from("<BBBBI", d, o)
+        o += 8
+        if typ not in ZSIZE or o + ZSIZE[typ] > len(d):
+            return None, o
+        if typ == 1:
+            mx, mn = struct.unpack_from("<3f", d, o), struct.unpack_from("<3f", d, o + 12)
+            z = {"type": "box", "min": mn, "max": mx}
+        elif typ == 2:
+            z = {"type": "sphere", "center": struct.unpack_from("<3f", d, o),
+                 "radius": struct.unpack_from("<f", d, o + 12)[0]}
+        else:
+            c = struct.unpack_from("<3f", d, o)
+            r, h = struct.unpack_from("<2f", d, o + 12)
+            z = {"type": "cylinder", "center": c, "radius": r, "height": h}
+        z.update({"flag": flag, "bone": bone, "design": design})
+        zones.append(z)
+        o += ZSIZE[typ]
+    return zones, o
+
+
+def parse_colset(d):
+    if d is None or len(d) < 18:
+        return None
+    n = d[0]
+    if n == 0 or n > 32:
+        return None
+    zones, end = parse_zdx_list(d, 18, n)
+    return zones if zones is not None and end == len(d) else None
+
+
+def find_colsets(ix):
+    return {k: z for k in ix.loc for z in [parse_colset(ix.get(k))] if z}
+
+
+def parse_instance(d, colsets):
+    """COL_Instance -> list of zones (shared from the ColSet + specific) or None."""
+    if d is None or len(d) < 4:
+        return None
+    cs = struct.unpack_from("<I", d, 0)[0]
+    if cs not in colsets:
+        return None
+    zones = [dict(z, scope="shared") for z in colsets[cs]]
+    if len(d) >= 8:
+        n, shared, spec = d[4], d[5], d[6]
+        if n == shared + spec and spec:
+            sp, _ = parse_zdx_list(d, 8, spec)
+            if sp:
+                zones += [dict(z, scope="specific") for z in sp]
+    return zones
 
 
 def find_colmaps(ix):
@@ -135,25 +222,28 @@ def shape_mesh(c):
     return [], []
 
 
-def export(ix, colmaps, wow, outdir, max_dist=1000.0):
+def export(ix, colmaps, wow, outdir, max_dist=1000.0, colsets=None):
     data, recs, _ = parse_file(wow)
     base = os.path.basename(wow).split("_wow_")[0]
     b = Builder()
     nodes, meshes, mesh_of = [], [], {}
-    st = {"objects": 0, "cobs": 0, "tris": 0, "types": {}}
+    st = {"objects": 0, "cobs": 0, "tris": 0, "types": {}, "zones": 0, "zone_objects": 0, "gamemats": 0}
+    zone_nodes, zone_json = [], []
+    colsets = colsets or {}
     seen = set()
     for key, off, size in recs:
         if key in seen or data[off:off + 4] != b".gao":
             continue
         seen.add(key)
         g = ix.get(key) if size == 0 else data[off:off + size]
-        cm = None
+        cm, zones = None, None
         for j in range(20, len(g) - 3):
             v = struct.unpack_from("<I", g, j)[0]
-            if v in colmaps:
+            if cm is None and v in colmaps:
                 cm = v
-                break
-        if cm is None:
+            if zones is None and v > 0x01000000 and v in ix.loc and colsets:
+                zones = parse_instance(ix.get(v), colsets)
+        if cm is None and not zones:
             continue
         info = gao_info(ix, g)
         if not info:
@@ -161,8 +251,32 @@ def export(ix, colmaps, wow, outdir, max_dist=1000.0):
         m = info["matrix"]
         if max(abs(m[12]), abs(m[13]), abs(m[14])) > max_dist:
             continue
+        name = (info["name"] or f"gao_{key:08x}").rsplit(".gao", 1)[0]
+        mat = zy_matrix([m[0], m[1], m[2], 0.0, m[4], m[5], m[6], 0.0, m[8], m[9], m[10], 0.0,
+                         m[12], m[13], m[14], 1.0])
+        if zones:
+            st["zone_objects"] += 1
+            zone_json.append({"object": name, "jade_key": f"{key:08x}",
+                              "matrix": [round(x, 6) for x in (m[0:3] + m[4:7] + m[8:11] + m[12:15])],
+                              "zones": [{k: (list(v) if isinstance(v, tuple) else v) for k, v in z.items()}
+                                        for z in zones]})
+            for zi, z in enumerate(zones):
+                v, f = shape_mesh(z)
+                if not f:
+                    continue
+                attrs = {"POSITION": b.attr([zy(p) for p in v], 3, minmax=True)}
+                meshes.append({"name": f"zdx_{key:08x}_{zi}", "primitives": [
+                    {"attributes": attrs, "indices": b.indices([i for t in f for i in t]), "mode": 4}]})
+                zn = {"name": f"ZDX_{name}_{zi}", "mesh": len(meshes) - 1,
+                      "extras": {k: z[k] for k in ("type", "design", "bone", "flag", "scope")}}
+                if mat != [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]:
+                    zn["matrix"] = mat
+                zone_nodes.append(zn)
+                st["zones"] += 1
+        if cm is None:
+            continue
         if cm not in mesh_of:
-            vp, idx = [], []
+            vp, by_mat = [], {}
             for ck in colmaps[cm]:
                 c = parse_cob(ix.get(ck))
                 if not c:
@@ -170,30 +284,50 @@ def export(ix, colmaps, wow, outdir, max_dist=1000.0):
                 st["types"][c["type"]] = st["types"].get(c["type"], 0) + 1
                 st["cobs"] += 1
                 v, f = shape_mesh(c)
+                gm = parse_gamemat(ix.get(c.get("gamemat"))) if c.get("gamemat") else None
+                mats = c.get("mats") or [None] * len(f)
                 o = len(vp)
                 vp += [zy(p) for p in v]
-                idx += [o + i for t in f for i in t]
-            if idx:
+                for t, mid in zip(f, mats):
+                    props = gm.get(mid) if gm and mid is not None else None
+                    keyp = json.dumps(props, sort_keys=True) if props else ("id%s" % mid if mid is not None else "none")
+                    by_mat.setdefault(keyp, (props, mid, []))[2].extend(o + i for i in t)
+            if by_mat:
                 attrs = {"POSITION": b.attr(vp, 3, minmax=True)}
-                meshes.append({"name": f"col_{cm:08x}",
-                               "primitives": [{"attributes": attrs, "indices": b.indices(idx), "mode": 4}]})
-                st["tris"] += len(idx) // 3
+                prims = []
+                for props, mid, idx in by_mat.values():
+                    pr = {"attributes": attrs, "indices": b.indices(idx), "mode": 4}
+                    if props:
+                        pr["extras"] = {"game_material": props}
+                        st["gamemats"] += 1
+                    elif mid is not None:
+                        pr["extras"] = {"game_material": {"id": mid}}
+                    prims.append(pr)
+                    st["tris"] += len(idx) // 3
+                meshes.append({"name": f"col_{cm:08x}", "primitives": prims})
                 mesh_of[cm] = len(meshes) - 1
             else:
                 mesh_of[cm] = None
         if mesh_of[cm] is None:
             continue
-        name = (info["name"] or f"gao_{key:08x}").rsplit(".gao", 1)[0]
         node = {"name": f"UCX_{name}", "mesh": mesh_of[cm], "extras": {"jade_key": f"{key:08x}"}}
-        mat = zy_matrix([m[0], m[1], m[2], 0.0, m[4], m[5], m[6], 0.0, m[8], m[9], m[10], 0.0,
-                         m[12], m[13], m[14], 1.0])
         if mat != [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]:
             node["matrix"] = mat
         nodes.append(node)
         st["objects"] += 1
-    if not nodes:
+    if zone_json:
+        with open(os.path.join(outdir, f"{base}_zones.json"), "w") as f:
+            json.dump({"world": base, "axes": "Jade Z-up metres, object space; matrix rows I, J, K, T",
+                       "objects": zone_json}, f, indent=1)
+    if not nodes and not zone_nodes:
         return st
-    nodes.append({"name": f"{base}_collision", "children": list(range(len(nodes)))})
+    roots = list(range(len(nodes)))
+    if zone_nodes:
+        z0 = len(nodes)
+        nodes += zone_nodes
+        nodes.append({"name": f"{base}_zones", "children": list(range(z0, len(nodes)))})
+        roots.append(len(nodes) - 1)
+    nodes.append({"name": f"{base}_collision", "children": roots})
     gl = {"asset": {"version": "2.0", "generator": "pop-unreal tools/collision.py"}, "scene": 0,
           "scenes": [{"name": f"{base}_collision", "nodes": [len(nodes) - 1]}],
           "nodes": nodes, "meshes": meshes, "accessors": b.accessors, "bufferViews": b.views,
@@ -215,24 +349,28 @@ def main():
     t0 = time.time()
     ix = Index(a.root)
     colmaps = find_colmaps(ix)
+    colsets = find_colsets(ix)
     os.makedirs(a.outdir, exist_ok=True)
     files = sorted(glob.glob(os.path.join(a.root, "Bin", "*_wow_*.bin"))) if a.wow == "all" else [a.wow]
-    tot = {"worlds": 0, "objects": 0, "cobs": 0, "tris": 0, "types": {}}
+    tot = {"worlds": 0, "objects": 0, "cobs": 0, "tris": 0, "types": {}, "zones": 0, "zone_objects": 0,
+           "gamemats": 0}
     with open(os.path.join(a.outdir, "_export.log"), "w") as log:
         for w in files:
             try:
-                st = export(ix, colmaps, w, a.outdir, a.max_dist)
+                st = export(ix, colmaps, w, a.outdir, a.max_dist, colsets)
             except Exception as e:  # keep the batch going
                 print(f"{os.path.basename(w)}: FAILED {type(e).__name__}: {e}", flush=True)
                 continue
             if st["objects"]:
                 tot["worlds"] += 1
-            for k in ("objects", "cobs", "tris"):
+            for k in ("objects", "cobs", "tris", "zones", "zone_objects", "gamemats"):
                 tot[k] += st[k]
             for k, v in st["types"].items():
                 tot["types"][k] = tot["types"].get(k, 0) + v
             log.write(f"{os.path.basename(w).split('_wow_')[0]}: {st['objects']} objects, {st['cobs']} cobs, "
                       f"{st['tris']} tris {st['types']}\n")
+    print(f"colsets found: {len(colsets)}; zones {tot['zones']} on {tot['zone_objects']} objects; "
+          f"collision primitives with game material properties {tot['gamemats']}")
     print(f"colmaps found: {len(colmaps)}; worlds with collision {tot['worlds']}/{len(files)}, "
           f"objects {tot['objects']}, unique cobs {tot['cobs']} {tot['types']}, triangles {tot['tris']} "
           f"({time.time() - t0:.0f}s)")
