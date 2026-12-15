@@ -23,7 +23,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.11 | Lights, fog, sky parameters | ✅ | `tools/scene.py` → `extracted/scene/<world>.json`: 258/337 worlds, 4938 lights (4012 omni, 779 ambient, 116 spot, 31 direct), 434 fog volumes (colour, start, end); names agree with parsed types in 3103 of ~3300 hinted cases. Sky: only object names (88; sky domes are ordinary geometry in the level glTF); fog sub-volumes/links not parsed |
 | 1.12 | Map sound events to objects (which sound plays where) | 🔶 | Not in the static data: no bank names or Dare ids in Jade records (numpy scan: only coincidental hits; 18 in animation AI events), sounds are started by compiled AI code. Needs AI decoding (1.14); decision: map by hand per level later (bank names: prince, traps, amb_fx, vo_*…) |
 | 1.13 | `POPData.BF` (menus, fonts), texture format 11 | 🔶 | `tools/popdata.py` → `extracted/popdata/`: 80 files (63 DDS UI textures, all readable; 3 `.mgm` menus = XML-like text; 12 `.mft` fonts, binary `Magm`, not decoded; gamepads/localisation `.dat`) |
-| 1.14 | Scripts / AI / triggers (Jade AI) | ⬜ | Hard; may be rewritten in Blueprints instead |
+| 1.14 | Scripts / AI / triggers (Jade AI) | ✅ research | `docs/scripts.md`: 6116 AI instances, 149 models, 1516 functions = 311k bytecode nodes (complete in data, interpreted, few names), node-type table only for a PS2 prototype in Ray1Map. Decision: rewrite gameplay in UE, decode selectively (dumper for Prince + 0101 scripts) as reference |
 | 1.15 | Videos (Bink `.int`) | ⬜ | Needs a decoder (install) |
 
 ## Phase 2 — Unreal import (on devmac)
@@ -69,3 +69,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: lights: GRO type 2 record (version, 4-bit light type + flags, colour, near/far, spot angles, intensity), placed by the .gao that points to it; fog is light type 3 (near/far = start/end).
 - 2026-12-15: sound: sequence/layer resources (section2 types 12/13) assembled like vgmstream ubi_sb.c (layer block version 4: header block + fixed blocks with per-layer sizes; the bank's +0x60 is not the stream size on PC). Sound→object mapping not possible without AI.
 - 2026-12-15: textures: format codes from Ray1Map (TexFileType at +0x0A, JTX format at +0x28); format 11 = AlphaIntensity_4. POPData.BF: flat table (offset relative to table end, size, name).
+- 2026-12-15: AI research: function record = stack size, node buffer (8-byte nodes), string buffer — matches all 1516 functions; recommendation in `docs/scripts.md`.
