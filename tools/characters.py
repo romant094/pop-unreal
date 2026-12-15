@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Export skinned characters (skeleton + skinned meshes) to glTF 2.0 with skins, stdlib only.
+
+Format (Prince of Persia: The Sands of Time PC, found in tools/research/*.py):
+  Skeleton list   record = u32[n] keys of bone .gao, referenced by an 8-byte pointer record
+                  (u32 list key, u32 0) that the character .gao (e.g. Prince.gao) points to.
+                  Bone 0 is the root (Pelvis); order is the bone index used by palettes.
+  Bone .gao       local matrix (relative to the parent bone) at name end + 10, like any .gao;
+                  the parent is the first key inside the bone record that is another bone of the list.
+  Skinned mesh    .gao (M_<Name>_<Part>) with a visual key -> GEO with skin block, or -> LOD list
+                  (type 8 record: u32 8, u32 0, u8 count at +8, keys from +15; first = finest LOD);
+                  material key follows the visual key. After it: u32 n, then n x (u32 bone key, u32 i):
+                  the palette. GEO skin block bone index = palette index.
+  GEO skin block  per bone: matrix = inverse bind (mesh space -> bone space, row vectors),
+                  vertex weights (see geometry.py). M_i * W_i (W = composed bone matrix) is the same
+                  for all bones of a mesh (a translation, e.g. z +1.059 m for Prince), so the stored
+                  skeleton pose is the bind pose up to a few cm.
+
+Output per skeleton: OUTDIR/<Name>.gltf + .bin, textures in OUTDIR/textures/.
+  - joints = bone nodes (local matrices, Y-up baked like gltf.py), one skin per mesh part
+    (joints = palette, inverseBindMatrices = GEO matrices), JOINTS_0/WEIGHTS_0 top 4, normalised.
+  - mesh nodes sit at the scene root (glTF ignores their transform for skinning).
+
+Usage: characters.py UNPACKED_ROOT OUTDIR [--tex-src extracted/textures] [--only NAME]
+"""
+import argparse
+import json
+import os
+import struct
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from geometry import GeoError, parse_geometry  # noqa: E402
+from gltf import FLOAT, UBYTE, Builder, TEX_SUB, copy_texture, texture_alpha, zy, zy_matrix  # noqa: E402
+from jade import Index  # noqa: E402
+from level import gao_info, material_texture  # noqa: E402
+
+SKIN_MARK = 0xC0DE2002
+
+
+def is_skinned_geo(d):
+    return (d is not None and len(d) > 0x2c and d[:8] == b"\x01\0\0\0\x07\0\0\0"
+            and struct.unpack_from("<I", d, 0x24)[0] == SKIN_MARK)
+
+
+def lod_keys(d):
+    if d is None or len(d) < 19 or d[:4] != b"\x08\0\0\0":
+        return []
+    return [struct.unpack_from("<I", d, 15 + 4 * q)[0] for q in range(d[8]) if 19 + 4 * q <= len(d)]
+
+
+def gao_name(d):
+    nl = struct.unpack_from("<I", d, 16)[0]
+    return d[20:20 + nl].split(b"\0")[0].decode("latin-1"), 20 + nl
+
+
+def scan(ix):
+    """Return (gao: key -> record, skeletons: list key -> bone keys, owners: list key -> [gao names],
+    meshes: [(name, gao key, geo key, mat key, palette keys)])."""
+    gao, lists = {}, {}
+    for k in ix.loc:
+        d = ix.get(k)
+        if d[:4] == b".gao":
+            gao[k] = d
+    for k in ix.loc:
+        d = ix.get(k)
+        if len(d) >= 20 and len(d) % 4 == 0:
+            ks = struct.unpack_from(f"<{len(d) // 4}I", d)
+            if all(x in gao for x in ks):
+                lists[k] = list(ks)
+    ptr = {}
+    for k in ix.loc:
+        d = ix.get(k)
+        if len(d) == 8:
+            a, b = struct.unpack("<II", d)
+            if a in lists and b == 0:
+                ptr[k] = a
+    skels = {a: lists[a] for a in ptr.values()}
+    owners = {}
+    meshes = []
+    for k, d in gao.items():
+        name, e = gao_name(d)
+        vis = None
+        for j in range(e, len(d) - 3):
+            v = struct.unpack_from("<I", d, j)[0]
+            if v in ptr:
+                owners.setdefault(ptr[v], []).append(name)
+            if vis is None and v > 0x01000000 and v in ix.loc:
+                r = ix.get(v)
+                if is_skinned_geo(r):
+                    vis = (j, v)
+                else:
+                    lk = lod_keys(r)
+                    if lk and is_skinned_geo(ix.get(lk[0])):
+                        vis = (j, lk[0])
+        if not vis:
+            continue
+        pal = None
+        for j in range(vis[0] + 8, len(d) - 12):
+            n = struct.unpack_from("<I", d, j)[0]
+            if 0 < n < 256 and j + 4 + 8 * n <= len(d) and all(
+                    struct.unpack_from("<I", d, j + 4 + 8 * q)[0] in gao for q in range(n)):
+                pal = [struct.unpack_from("<I", d, j + 4 + 8 * q)[0] for q in range(n)]
+                break
+        if pal:
+            meshes.append((name, k, vis[1], struct.unpack_from("<I", d, vis[0] + 4)[0], pal))
+    return gao, skels, owners, meshes
+
+
+def skeleton(ix, gao, keys):
+    kset = set(keys)
+    bones = []
+    for k in keys:
+        d = gao[k]
+        info = gao_info(ix, d)
+        nm, e = gao_name(d)
+        if info is None:  # record too short for the full gao header: no own transform
+            info = {"name": nm, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0]}
+        parent = -1
+        for j in range(e + 74, len(d) - 3):
+            v = struct.unpack_from("<I", d, j)[0]
+            if v in kset and v != k:
+                parent = keys.index(v)
+                break
+        m = info["matrix"]
+        bones.append({"name": info["name"].rsplit(".gao", 1)[0], "parent": parent,
+                      "matrix": [m[0], m[1], m[2], 0.0, m[4], m[5], m[6], 0.0,
+                                 m[8], m[9], m[10], 0.0, m[12], m[13], m[14], 1.0]})
+    return bones
+
+
+def char_name(bones, owners, mesh_names):
+    """ACT_<name> owner gao, else the most common M_<Name>_ part prefix, else another owner, else root bone."""
+    act = sorted((n for n in owners if n.startswith("ACT_")), key=len)
+    if act:
+        return act[0].rsplit(".gao", 1)[0][4:]
+    parts = [n[2:].rsplit(".gao", 1)[0].split("_")[0] for n in mesh_names if n.startswith("M_")]
+    if parts:
+        return max(sorted(set(parts)), key=parts.count)
+    cands = sorted((n for n in owners if not n.startswith(("M_", "B_"))), key=len)
+    if cands:
+        return cands[0].rsplit(".gao", 1)[0]
+    return bones[0]["name"].replace("B_", "").split(" ")[0]
+
+
+def export_character(ix, name, bones, parts, outdir, tex_dir):
+    b = Builder()
+    nodes, meshes, skins, materials, images, textures = [], [], [], [], [], []
+    mat_of, tex_of = {}, {}
+    stats = {"parts": 0, "verts": 0, "tris": 0, "max_infl": 0}
+
+    def material_for(tk):
+        if tk is not None and not os.path.exists(os.path.join(tex_dir, f"{tk:08x}.png")):
+            tk = None
+        if tk in mat_of:
+            return mat_of[tk]
+        m = {"name": "untextured" if tk is None else f"tex_{tk:08x}",
+             "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 1}}
+        if tk is None:
+            m["pbrMetallicRoughness"]["baseColorFactor"] = [0.6, 0.6, 0.6, 1]
+        else:
+            if tk not in tex_of:
+                copy_texture(tex_dir, outdir, tk)
+                images.append({"uri": f"{TEX_SUB}/{tk:08x}.png", "name": f"{tk:08x}"})
+                textures.append({"source": len(images) - 1, "sampler": 0})
+                tex_of[tk] = len(textures) - 1
+            m["pbrMetallicRoughness"]["baseColorTexture"] = {"index": tex_of[tk]}
+            mode = texture_alpha(tex_dir, tk)
+            if mode != "OPAQUE":
+                m["alphaMode"], m["doubleSided"] = mode, True
+                if mode == "MASK":
+                    m["alphaCutoff"] = 0.5
+        materials.append(m)
+        mat_of[tk] = len(materials) - 1
+        return mat_of[tk]
+
+    for i, bn in enumerate(bones):
+        nodes.append({"name": bn["name"], "matrix": zy_matrix(bn["matrix"])})
+    for i, bn in enumerate(bones):
+        if bn["parent"] >= 0:
+            nodes[bn["parent"]].setdefault("children", []).append(i)
+    roots = [i for i, bn in enumerate(bones) if bn["parent"] < 0]
+    bone_index = {bn["key"]: i for i, bn in enumerate(bones)}
+    mesh_nodes = []
+
+    for pname, gk, mk, pal in parts:
+        try:
+            geo = parse_geometry(ix.get(gk))
+        except GeoError as e:
+            print(f"  {pname}: GEO {gk:08x} failed: {e}")
+            continue
+        skin = geo["skin"] or []
+        infl = {}
+        for blk in skin:
+            for v, w in blk["weights"]:
+                infl.setdefault(v, []).append((w, blk["bone"]))
+        stats["max_infl"] = max([stats["max_infl"]] + [len(x) for x in infl.values()])
+        pts, nrm, col, uvs = geo["points"], geo["normals"], geo["colors"], geo["uvs"]
+        remap, vp, vn, vc, vt, vj, vw = {}, [], [], [], [], [], []
+        prims = []
+        for el in geo["elements"]:
+            idx = []
+            for p0, p1, p2, u0, u1, u2 in el["triangles"]:
+                for p, u in ((p0, u0), (p1, u1), (p2, u2)):
+                    key = (p, u if uvs else 0)
+                    v = remap.get(key)
+                    if v is None:
+                        v = remap[key] = len(vp)
+                        vp.append(zy(pts[p]))
+                        if nrm:
+                            vn.append(zy(nrm[p]))
+                        if col:
+                            c = col[p]
+                            vc.append(((c >> 16) & 255, (c >> 8) & 255, c & 255, 255))
+                        if uvs:
+                            vt.append(uvs[u])
+                        ws = sorted(infl.get(p, [(1.0, 0)]), reverse=True)[:4]
+                        tot = sum(w for w, _ in ws) or 1.0
+                        ws = [(w / tot, j) for w, j in ws] + [(0.0, 0)] * (4 - len(ws))
+                        vj.append(tuple(j for _, j in ws))
+                        vw.append(tuple(w for w, _ in ws))
+                    idx.append(v)
+            if idx:
+                prims.append((idx, material_for(material_texture(ix, mk, el["material"]))))
+        if not prims:
+            continue
+        attrs = {"POSITION": b.attr(vp, 3, minmax=True), "JOINTS_0": b.attr(vj, 4, UBYTE),
+                 "WEIGHTS_0": b.attr(vw, 4)}
+        if nrm:
+            safe = []
+            for x, y, z in vn:
+                ln = (x * x + y * y + z * z) ** 0.5
+                safe.append((x / ln, y / ln, z / ln) if ln > 1e-6 else (0.0, 1.0, 0.0))
+            attrs["NORMAL"] = b.attr(safe, 3)
+        if uvs:
+            attrs["TEXCOORD_0"] = b.attr(vt, 2)
+        if col:
+            attrs["COLOR_0"] = b.attr(vc, 4, UBYTE, normalized=True)
+        meshes.append({"name": pname, "primitives": [
+            {"attributes": attrs, "indices": b.indices(idx), "material": m, "mode": 4} for idx, m in prims]})
+        ibm = [None] * len(pal)
+        for blk in skin:
+            if blk["bone"] < len(pal):
+                ibm[blk["bone"]] = zy_matrix(list(blk["matrix"]))
+        ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        ibm = [m or ident for m in ibm]
+        skins.append({"name": pname, "joints": [bone_index[k] for k in pal]})
+        data = struct.pack(f"<{16 * len(ibm)}f", *[x for m in ibm for x in m])
+        while len(b.bin) % 4:
+            b.bin.append(0)
+        b.views.append({"buffer": 0, "byteOffset": len(b.bin), "byteLength": len(data)})
+        b.bin += data
+        b.accessors.append({"bufferView": len(b.views) - 1, "componentType": FLOAT,
+                            "count": len(ibm), "type": "MAT4"})
+        skins[-1]["inverseBindMatrices"] = len(b.accessors) - 1
+        skins[-1]["skeleton"] = roots[0]
+        nodes.append({"name": pname, "mesh": len(meshes) - 1, "skin": len(skins) - 1})
+        mesh_nodes.append(len(nodes) - 1)
+        stats["parts"] += 1
+        stats["verts"] += len(vp)
+        stats["tris"] += sum(len(i) // 3 for i, _ in prims)
+
+    if not meshes:
+        return None
+    nodes.append({"name": name, "children": roots + mesh_nodes,
+                  "extras": {"units": "metres, Y-up (converted from Jade Z-up)"}})
+    gl = {"asset": {"version": "2.0", "generator": "pop-unreal tools/characters.py"},
+          "scene": 0, "scenes": [{"name": name, "nodes": [len(nodes) - 1]}],
+          "nodes": nodes, "meshes": meshes, "skins": skins, "materials": materials,
+          "accessors": b.accessors, "bufferViews": b.views,
+          "buffers": [{"uri": f"{name}.bin", "byteLength": len(b.bin)}]}
+    if textures:
+        gl["textures"], gl["images"] = textures, images
+        gl["samplers"] = [{"wrapS": 10497, "wrapT": 10497}]
+    with open(os.path.join(outdir, f"{name}.bin"), "wb") as f:
+        f.write(b.bin)
+    with open(os.path.join(outdir, f"{name}.gltf"), "w") as f:
+        json.dump(gl, f, separators=(",", ":"))
+    return stats
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("root")
+    ap.add_argument("outdir")
+    ap.add_argument("--tex-src")
+    ap.add_argument("--only", help="export only characters whose name contains this")
+    a = ap.parse_args()
+    t0 = time.time()
+    ix = Index(a.root)
+    tex_dir = a.tex_src or os.path.normpath(os.path.join(a.outdir, "..", "textures"))
+    os.makedirs(os.path.join(a.outdir, TEX_SUB), exist_ok=True)
+    gao, skels, owners, meshes = scan(ix)
+    by_skel = {}
+    for mname, k, gk, mk, pal in meshes:
+        hit = [s for s, ks in skels.items() if set(pal) <= set(ks)]
+        if hit:
+            s = max(hit, key=lambda s: len(skels[s]))
+            by_skel.setdefault(s, []).append((mname.rsplit(".gao", 1)[0], gk, mk, pal))
+    used, summary = set(), []
+    log = open(os.path.join(a.outdir, "_export.log"), "w")
+    for s, parts in sorted(by_skel.items(), key=lambda kv: (-len(skels[kv[0]]), kv[0])):
+        bones = skeleton(ix, gao, skels[s])
+        for bn, k in zip(bones, skels[s]):
+            bn["key"] = k
+        name = char_name(bones, owners.get(s, []), [p[0] + ".gao" for p in parts])
+        if name in used:  # second skeleton of the same character (hair, face): tag with its root bone
+            root = "".join(c if c.isalnum() else "_" for c in bones[0]["name"].replace("B_", ""))
+            name = f"{name}_{root}"
+        base, n = name, 2
+        while name in used:
+            name, n = f"{base}_{n}", n + 1
+        used.add(name)
+        if a.only and a.only.lower() not in name.lower():
+            continue
+        try:
+            st = export_character(ix, name, bones, parts, a.outdir, tex_dir)
+        except Exception as e:  # keep the batch going
+            print(f"{name}: FAILED {type(e).__name__}: {e}", flush=True)
+            continue
+        if st:
+            summary.append((name, len(bones), st))
+            log.write(f"{name}: {len(bones)} bones, {st['parts']} parts, {st['verts']} verts, "
+                      f"{st['tris']} tris, max influences {st['max_infl']}\n")
+    print(f"{len(summary)} characters, {len(meshes)} skinned mesh gao with palette, "
+          f"{sum(len(p) for p in by_skel.values())} matched to a skeleton ({time.time() - t0:.0f}s); "
+          f"details in {os.path.join(a.outdir, '_export.log')}")
+
+
+if __name__ == "__main__":
+    main()

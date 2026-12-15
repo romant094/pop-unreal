@@ -14,6 +14,7 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/sound/wav/` | All 1783 sounds as WAV + `_sounds.json` (bank, id, rate, loop). |
 | `extracted/levels/` | Each world (`*_wow_*.bin`) as one OBJ + MTL, textures referenced from `../textures/`. |
 | `extracted/gltf/` | Each world as glTF 2.0 (`.gltf` + `.bin`, Y-up), used textures in `textures/`: one node per object, shared meshes, materials. **Import this into Unreal.** |
+| `extracted/characters/` | Skinned characters as glTF (skeleton, skins, JOINTS/WEIGHTS), `characters.py`. |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline
@@ -51,6 +52,10 @@ python3 tools/sound.py extract extracted/sound/banks extracted/sound/wav  # ~3 s
 8. **Sound** — `.fat`/`.big` pairs; banks `.sb0` v0x000A0004 (Ubisoft Dare). In-bank sounds: raw PCM
    16-bit mono, mostly 24 kHz. Streams (`stream.ss0`, `english/stream.ls0`): Ubi IMA ADPCM v5,
    stereo 44.1/48 kHz. 2.2 h in total. → `sound.py`
+
+9. **Skeletons / skins** — skeleton = record of u32 bone `.gao` keys (via an 8-byte pointer record);
+   bone parent = first other bone key inside the bone record; skinned mesh `.gao` → GEO (or LOD list, type 8
+   record) + palette `n × (bone key, index)`; GEO skin matrices = inverse bind (mesh → bone). → `characters.py`
 
 Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → scale by 100 on import.
 
