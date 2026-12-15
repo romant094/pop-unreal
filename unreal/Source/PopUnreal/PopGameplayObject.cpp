@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "PopCharacter.h"
+#include "PopEnemy.h"
 #include "PopGameInstance.h"
 #include "PopRewind.h"
 
@@ -168,6 +169,20 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 		break;
 	case EPopObjectKind::Checkpoint:
 		UE_LOG(LogTemp, Display, TEXT("PopObject checkpoint %s"), *ObjectName);
+		break;
+	case EPopObjectKind::Spawner:
+		if (!bUsed)
+		{
+			bUsed = true;
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+			for (int32 I = 0; I < SpawnCount; ++I)
+			{
+				const FVector Off = FRotator(0.f, 360.f * I / FMath::Max(SpawnCount, 1), 0.f).RotateVector(FVector(150.f, 0.f, 0.f));
+				GetWorld()->SpawnActor<APopEnemy>(APopEnemy::StaticClass(), GetActorLocation() + Off + FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator, SP);
+			}
+			UE_LOG(LogTemp, Display, TEXT("PopObject spawner %s released %d"), *ObjectName, SpawnCount);
+		}
 		break;
 	default:
 		break;

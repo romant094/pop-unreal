@@ -3,7 +3,7 @@
 Input: extracted/gameplay/<world>.json (tools/gameplay_objects.py: objects with an AI instance, model, transform,
 links) and extracted/collision/<world>_zones.json (zone boxes for sizes). Classification (AI model + name keywords,
 see KINDS): breakables, spikes, blades, saws, hurt / kill zones, doors, pressure plates, levers, poles, portals to
-other maps, checkpoints. The visual actor (<name>_gao) and the game collision actor (COL_<name>) of each object get
+other maps, checkpoints, enemy spawners (AI model Spawn). The visual actor (<name>_gao) and the game collision actor (COL_<name>) of each object get
 the tag "obj:<name>" so the C++ object can move / hide them. Actors are tagged "pop_gameplay" (folder PopGameplay)
 and replaced on every run.
 
@@ -55,6 +55,8 @@ def classify(o, maps):
         return None
     if m == "Sector" and "Checkpoint" in n:
         return "CHECKPOINT", (200, 200, 200), ""
+    if m == "Spawn":
+        return "SPAWNER", (1200, 1200, 400), ""  # releases sand creatures when the player comes within 12 m
     if m != "IO":
         return None
     for rx, kind, ext in KINDS:
