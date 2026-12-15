@@ -1,0 +1,307 @@
+#include "PopCharacter.h"
+
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/BlendSpace.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
+#include "InputActionValue.h"
+#include "InputMappingContext.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "PopMoveMath.h"
+#include "UnrealClient.h"
+
+APopCharacter::APopCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	GetCapsuleComponent()->InitCapsuleSize(35.f, 90.f);
+
+	// Character faces its movement direction; the camera orbits freely (modern third-person standard).
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationRoll = false;
+
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->bOrientRotationToMovement = true;
+	Move->RotationRate = FRotator(0.f, 720.f, 0.f);
+	Move->MaxWalkSpeed = RunSpeed;
+	Move->MinAnalogWalkSpeed = MinAnalogSpeed;
+	Move->MaxAcceleration = 2400.f;              // reach run speed in ~0.2 s
+	Move->BrakingDecelerationWalking = 2600.f;   // stop quickly: precise steps on ledges
+	Move->GroundFriction = 8.f;
+	Move->JumpZVelocity = 520.f;
+	Move->AirControl = 0.35f;
+	Move->bCanWalkOffLedges = true;
+
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(RootComponent);
+	CameraBoom->TargetArmLength = 380.f;
+	CameraBoom->SocketOffset = FVector(0.f, 0.f, 60.f);
+	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 12.f;
+
+	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+	FollowCamera->bUsePawnControlRotation = false;
+	FollowCamera->FieldOfView = 75.f;
+}
+
+void APopCharacter::LoadDefaultInputAssets()
+{
+	auto Load = [](auto& Ptr, const TCHAR* Path)
+	{
+		if (!Ptr)
+		{
+			Ptr = LoadObject<std::remove_reference_t<decltype(*Ptr)>>(nullptr, Path);
+		}
+	};
+	Load(GameplayContext, TEXT("/Game/Pop/Input/IMC_Gameplay.IMC_Gameplay"));
+	Load(MoveAction, TEXT("/Game/Pop/Input/IA_Move.IA_Move"));
+	Load(LookMouseAction, TEXT("/Game/Pop/Input/IA_LookMouse.IA_LookMouse"));
+	Load(LookStickAction, TEXT("/Game/Pop/Input/IA_LookStick.IA_LookStick"));
+	Load(JumpAction, TEXT("/Game/Pop/Input/IA_Jump.IA_Jump"));
+	Load(WalkAction, TEXT("/Game/Pop/Input/IA_Walk.IA_Walk"));
+}
+
+void APopCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	GetCharacterMovement()->MaxWalkSpeed = RunSpeed;
+	GetCharacterMovement()->MinAnalogWalkSpeed = MinAnalogSpeed;
+	SetupVisuals();
+	bAutoTest = FParse::Param(FCommandLine::Get(), TEXT("PopAutoTest"));
+	if (APlayerController* PC = Cast<APlayerController>(Controller))
+	{
+		// start behind the character, slightly from above; keep the camera out of straight up/down views
+		PC->SetControlRotation(FRotator(-15.f, GetActorRotation().Yaw, 0.f));
+		if (PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->ViewPitchMin = -70.f;
+			PC->PlayerCameraManager->ViewPitchMax = 40.f;
+		}
+	}
+}
+
+void APopCharacter::AutoTestTick(float DeltaSeconds)
+{
+	AutoTime += DeltaSeconds;
+	// phases: settle, slow stick (walk), half stick (jog), full stick (run), turn, jump
+	struct FPhase { float End; FVector2D Stick; const TCHAR* Name; };
+	static const FPhase Phases[] = {
+		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
+		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
+	const FPhase* Cur = nullptr;
+	for (const FPhase& P : Phases)
+	{
+		if (AutoTime < P.End) { Cur = &P; break; }
+	}
+	if (!Cur)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PopAutoTest done"));
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
+	if (!Cur->Stick.IsZero())
+	{
+		ApplyMoveInput(Cur->Stick);
+	}
+	if (FCString::Strcmp(Cur->Name, TEXT("jump")) == 0 && AutoTime > 16.2f && AutoTime < 16.3f)
+	{
+		Jump();
+	}
+	if (AutoTime >= AutoNextLog)
+	{
+		AutoNextLog += 0.5f;
+		UE_LOG(LogTemp, Display, TEXT("PopAutoTest t=%.1f %s speed=%.0f cm/s pos=%s floor=%d"), AutoTime, Cur->Name,
+			GetVelocity().Size2D(), *GetActorLocation().ToCompactString(), GetCharacterMovement()->IsMovingOnGround() ? 1 : 0);
+	}
+	static const float ShotTimes[] = {3.5f, 7.5f, 10.5f, 13.5f, 16.5f};
+	if (AutoShot < UE_ARRAY_COUNT(ShotTimes) && AutoTime >= ShotTimes[AutoShot])
+	{
+		FString Dir;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("PopShotDir="), Dir))
+		{
+			Dir = FPaths::ScreenShotDir();
+		}
+		FScreenshotRequest::RequestScreenshot(FPaths::Combine(Dir, FString::Printf(TEXT("autotest_%d.png"), AutoShot)), false, false);
+		++AutoShot;
+	}
+}
+
+void APopCharacter::SetupVisuals()
+{
+	USkeletalMeshComponent* M = GetMesh();
+	if (!M->GetSkeletalMeshAsset())
+	{
+		if (USkeletalMesh* SK = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Pop/Characters/Prince/SK_Prince.SK_Prince")))
+		{
+			M->SetSkeletalMeshAsset(SK);
+			M->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()),
+				FRotator(0.f, MeshYawOffset, 0.f));
+		}
+	}
+	if (!LocomotionBlendSpace)
+	{
+		LocomotionBlendSpace = LoadObject<UBlendSpace>(nullptr, TEXT("/Game/Pop/Characters/Prince/BS_Locomotion.BS_Locomotion"));
+	}
+	if (LocomotionBlendSpace && M->GetSkeletalMeshAsset())
+	{
+		// No animation blueprint yet: the blend space plays in a single-node instance driven by speed (Tick).
+		M->PlayAnimation(LocomotionBlendSpace, true);
+	}
+}
+
+void APopCharacter::NotifyControllerChanged()
+{
+	Super::NotifyControllerChanged();
+	LoadDefaultInputAssets();
+	if (const APlayerController* PC = Cast<APlayerController>(Controller))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			if (GameplayContext)
+			{
+				Sub->AddMappingContext(GameplayContext, 0);
+			}
+		}
+	}
+}
+
+void APopCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	LoadDefaultInputAssets();
+	UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!EIC)
+	{
+		UE_LOG(LogTemp, Error, TEXT("APopCharacter needs the Enhanced Input component (DefaultInput.ini)"));
+		return;
+	}
+	if (MoveAction)
+	{
+		EIC->BindAction(MoveAction, ETriggerEvent::Triggered, this, &APopCharacter::Move);
+		EIC->BindAction(MoveAction, ETriggerEvent::Completed, this, &APopCharacter::MoveCompleted);
+	}
+	if (LookMouseAction) EIC->BindAction(LookMouseAction, ETriggerEvent::Triggered, this, &APopCharacter::LookMouse);
+	if (LookStickAction)
+	{
+		EIC->BindAction(LookStickAction, ETriggerEvent::Triggered, this, &APopCharacter::LookStick);
+		EIC->BindAction(LookStickAction, ETriggerEvent::Completed, this, &APopCharacter::LookStickCompleted);
+	}
+	if (JumpAction)
+	{
+		EIC->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+		EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+	}
+	if (WalkAction)
+	{
+		EIC->BindAction(WalkAction, ETriggerEvent::Started, this, &APopCharacter::WalkStarted);
+		EIC->BindAction(WalkAction, ETriggerEvent::Completed, this, &APopCharacter::WalkCompleted);
+	}
+}
+
+void APopCharacter::Move(const FInputActionValue& Value)
+{
+	if (!Controller)
+	{
+		return;
+	}
+	// Never normalize: magnitude = processed stick deflection -> speed (CharacterMovement scales max speed by it).
+	ApplyMoveInput(Value.Get<FVector2D>());
+}
+
+void APopCharacter::ApplyMoveInput(FVector2D In)
+{
+	if (!Controller)
+	{
+		return;
+	}
+	if (In.SizeSquared() > 1.f)
+	{
+		In.Normalize(); // keyboard diagonals
+	}
+	const FVector2D Stick = PopMoveMath::RadialDeadZone(In, MoveDeadZoneInner, MoveDeadZoneOuter);
+	const float Mag = Stick.Size();
+	if (Mag <= 0.f)
+	{
+		return;
+	}
+	float Scale = PopMoveMath::SpeedFraction(Mag, MoveResponseExponent, MovePlateau);
+	if (bWalkHeld)
+	{
+		Scale = FMath::Min(Scale, WalkFraction);
+	}
+	const FRotator Yaw(0.f, Controller->GetControlRotation().Yaw, 0.f);
+	const FVector Forward = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X);
+	const FVector Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
+	const FVector Dir = (Forward * Stick.Y + Right * Stick.X).GetSafeNormal();
+	AddMovementInput(Dir, Scale);
+}
+
+void APopCharacter::MoveCompleted(const FInputActionValue& Value)
+{
+}
+
+void APopCharacter::LookMouse(const FInputActionValue& Value)
+{
+	if (bAutoTest)
+	{
+		return; // the OS cursor would move the camera during scripted tests
+	}
+	const FVector2D V = Value.Get<FVector2D>() * MouseSensitivity;
+	AddControllerYawInput(bInvertX ? -V.X : V.X);
+	AddControllerPitchInput(bInvertY ? V.Y : -V.Y);
+}
+
+void APopCharacter::LookStick(const FInputActionValue& Value)
+{
+	StickLook = Value.Get<FVector2D>();
+}
+
+void APopCharacter::LookStickCompleted(const FInputActionValue& Value)
+{
+	StickLook = FVector2D::ZeroVector;
+}
+
+void APopCharacter::WalkStarted(const FInputActionValue& Value)
+{
+	bWalkHeld = true;
+}
+
+void APopCharacter::WalkCompleted(const FInputActionValue& Value)
+{
+	bWalkHeld = false;
+}
+
+void APopCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bAutoTest)
+	{
+		AutoTestTick(DeltaSeconds);
+	}
+	if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
+	{
+		Anim->SetBlendSpacePosition(FVector(GetVelocity().Size2D(), 0.f, 0.f));
+	}
+	// Right stick is a rate (degrees/second), applied per frame; response curve on the magnitude.
+	const FVector2D S = PopMoveMath::RadialDeadZone(StickLook, LookDeadZoneInner, 0.95f);
+	const float Mag = S.Size();
+	if (Mag > 0.f)
+	{
+		const FVector2D Curved = S / Mag * FMath::Pow(Mag, LookExponent);
+		AddControllerYawInput((bInvertX ? -Curved.X : Curved.X) * StickYawRate * DeltaSeconds);
+		AddControllerPitchInput((bInvertY ? Curved.Y : -Curved.Y) * StickPitchRate * DeltaSeconds);
+	}
+}
+
+float APopCharacter::GetSpeedFraction() const
+{
+	return GetVelocity().Size2D() / FMath::Max(RunSpeed, 1.f);
+}

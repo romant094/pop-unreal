@@ -1,0 +1,89 @@
+// Player character: camera-relative analog movement (speed from stick deflection), orbit camera, Enhanced Input.
+// Requirements and defaults: docs/input-and-movement.md. Input assets: /Game/Pop/Input (tools/ue_input.py).
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "PopCharacter.generated.h"
+
+class UCameraComponent;
+class USpringArmComponent;
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
+
+UCLASS(Config = Game)
+class POPUNREAL_API APopCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	APopCharacter();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Current speed fraction 0..1 of RunSpeed (for animation / debugging). */
+	UFUNCTION(BlueprintPure, Category = "Pop|Movement")
+	float GetSpeedFraction() const;
+
+	// --- movement tuning (reference speeds from the original clips: walk 0.77, jog 3.3, run 5.2 m/s) ---
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Movement") float RunSpeed = 520.f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Movement") float MinAnalogSpeed = 40.f;
+	/** Keyboard walk modifier: fraction of RunSpeed while held (0.77 / 5.2). */
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Movement") float WalkFraction = 0.15f;
+
+	// --- player settings (exposed in the Controls menu later; saved per user) ---
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float MoveDeadZoneInner = 0.18f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float MoveDeadZoneOuter = 0.95f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float MoveResponseExponent = 1.3f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float MovePlateau = 0.92f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float LookDeadZoneInner = 0.12f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float LookExponent = 1.6f;
+	/** Right stick turn rate, degrees per second at full deflection. */
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float StickYawRate = 200.f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float StickPitchRate = 130.f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") float MouseSensitivity = 1.f;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") bool bInvertY = false;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Input") bool bInvertX = false;
+
+	// --- visuals (loaded from /Game/Pop/Characters/Prince when the mesh is not set; tools/ue_prince.py) ---
+	UPROPERTY(EditAnywhere, Category = "Pop|Visual") TObjectPtr<class UBlendSpace> LocomotionBlendSpace;
+	UPROPERTY(EditAnywhere, Config, Category = "Pop|Visual") float MeshYawOffset = -90.f;
+
+	// --- input assets (loaded from /Game/Pop/Input when not set) ---
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputMappingContext> GameplayContext;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> MoveAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> LookMouseAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> LookStickAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> JumpAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> WalkAction;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void NotifyControllerChanged() override;
+
+	UPROPERTY(VisibleAnywhere, Category = "Pop|Camera") TObjectPtr<USpringArmComponent> CameraBoom;
+	UPROPERTY(VisibleAnywhere, Category = "Pop|Camera") TObjectPtr<UCameraComponent> FollowCamera;
+
+private:
+	void Move(const FInputActionValue& Value);
+	void ApplyMoveInput(FVector2D In);
+	/** -PopAutoTest: scripted stick input, in-engine screenshots (-PopShotDir=), speed log, then quit. */
+	void AutoTestTick(float DeltaSeconds);
+	bool bAutoTest = false;
+	float AutoTime = 0.f;
+	int32 AutoShot = 0;
+	float AutoNextLog = 0.f;
+	void MoveCompleted(const FInputActionValue& Value);
+	void LookMouse(const FInputActionValue& Value);
+	void LookStick(const FInputActionValue& Value);
+	void LookStickCompleted(const FInputActionValue& Value);
+	void WalkStarted(const FInputActionValue& Value);
+	void WalkCompleted(const FInputActionValue& Value);
+	void LoadDefaultInputAssets();
+	void SetupVisuals();
+
+	FVector2D StickLook = FVector2D::ZeroVector;
+	bool bWalkHeld = false;
+};

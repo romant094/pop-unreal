@@ -18,7 +18,8 @@ Format (Prince of Persia: The Sands of Time PC, found in tools/research/*.py):
 
 Output per skeleton: OUTDIR/<Name>.gltf + .bin, textures in OUTDIR/textures/.
   - joints = bone nodes (local matrices, Y-up baked like gltf.py), one skin per mesh part
-    (joints = palette, inverseBindMatrices = GEO matrices), JOINTS_0/WEIGHTS_0 top 4, normalised.
+    (one skin per character: joints = all bones, inverseBindMatrices = inverse bind world), JOINTS_0 (palette
+    remapped to bones) / WEIGHTS_0 top 4, normalised.
   - mesh nodes sit at the scene root (glTF ignores their transform for skinning).
 
 Usage: characters.py UNPACKED_ROOT OUTDIR [--tex-src extracted/textures] [--only NAME]
@@ -307,6 +308,17 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
         if geo is None:
             continue
         skin = geo["skin"] or []
+        palmap = [bone_index[k] for k in pal]  # palette slot -> skeleton bone (one shared skin)
+        # A part may bind a bone with a different matrix than the shared skin (seen on the Prince's veil): move its
+        # vertices so that p' * IBM_shared = p * IBM_part, using the vertex's dominant bone.
+        fix = {}
+        for blk in skin:
+            if blk["bone"] < len(pal):
+                own = m_mul(m_trans((-dz[0], -dz[1], -dz[2])), list(blk["matrix"]))
+                shared = m_inv(bind_world(palmap[blk["bone"]]))
+                if max(abs(x - y) for x, y in zip(own, shared)) > 1e-4:
+                    fix[blk["bone"]] = m_mul(own, m_inv(shared))
+        stats["bind_fixed"] = stats.get("bind_fixed", 0) + len(fix)
         infl = {}
         for blk in skin:
             for v, w in blk["weights"]:
@@ -324,9 +336,17 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
                     if v is None:
                         v = remap[key] = len(vp)
                         q0 = pts[p]
-                        vp.append(zy((q0[0] + dz[0], q0[1] + dz[1], q0[2] + dz[2])))
+                        q = (q0[0] + dz[0], q0[1] + dz[1], q0[2] + dz[2])
+                        nq = nrm[p] if nrm else None
+                        dom = max(infl.get(p, [(1.0, 0)]))[1]
+                        if dom in fix:
+                            f = fix[dom]
+                            q = tuple(q[0] * f[c] + q[1] * f[4 + c] + q[2] * f[8 + c] + f[12 + c] for c in range(3))
+                            if nq:
+                                nq = tuple(nq[0] * f[c] + nq[1] * f[4 + c] + nq[2] * f[8 + c] for c in range(3))
+                        vp.append(zy(q))
                         if nrm:
-                            vn.append(zy(nrm[p]))
+                            vn.append(zy(nq))
                         if col:
                             c = col[p]
                             vc.append(((c >> 16) & 255, (c >> 8) & 255, c & 255, 255))
@@ -335,7 +355,7 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
                         ws = sorted(infl.get(p, [(1.0, 0)]), reverse=True)[:4]
                         tot = sum(w for w, _ in ws) or 1.0
                         ws = [(w / tot, j) for w, j in ws] + [(0.0, 0)] * (4 - len(ws))
-                        vj.append(tuple(j for _, j in ws))
+                        vj.append(tuple(palmap[j] if j < len(palmap) else 0 for _, j in ws))
                         vw.append(tuple(w for w, _ in ws))
                     idx.append(v)
             if idx:
@@ -354,32 +374,32 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
             attrs["TEXCOORD_0"] = b.attr(vt, 2)
         if col:
             attrs["COLOR_0"] = b.attr(vc, 4, UBYTE, normalized=True)
-        meshes.append({"name": pname, "primitives": [
-            {"attributes": attrs, "indices": b.indices(idx), "material": m, "mode": 4} for idx, m in prims]})
-        ibm = [None] * len(pal)
-        for blk in skin:
-            if blk["bone"] < len(pal):
-                ibm[blk["bone"]] = zy_matrix(m_mul(m_trans((-dz[0], -dz[1], -dz[2])), list(blk["matrix"])))
-        ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
-        ibm = [m or ident for m in ibm]
-        skins.append({"name": pname, "joints": [bone_index[k] for k in pal]})
-        data = struct.pack(f"<{16 * len(ibm)}f", *[x for m in ibm for x in m])
-        while len(b.bin) % 4:
-            b.bin.append(0)
-        b.views.append({"buffer": 0, "byteOffset": len(b.bin), "byteLength": len(data)})
-        b.bin += data
-        b.accessors.append({"bufferView": len(b.views) - 1, "componentType": FLOAT,
-                            "count": len(ibm), "type": "MAT4"})
-        skins[-1]["inverseBindMatrices"] = len(b.accessors) - 1
-        skins[-1]["skeleton"] = roots[0]
-        nodes.append({"name": pname, "mesh": len(meshes) - 1, "skin": len(skins) - 1})
-        mesh_nodes.append(len(nodes) - 1)
+        # all parts go into one glTF mesh (a primitive per element) -> importers build one skeletal mesh
+        if not meshes:
+            meshes.append({"name": name + "_mesh", "primitives": [], "extras": {"parts": []}})
+        meshes[0]["primitives"] += [{"attributes": attrs, "indices": b.indices(idx), "material": m, "mode": 4}
+                                    for idx, m in prims]
+        meshes[0]["extras"]["parts"].append(pname)
+
         stats["parts"] += 1
         stats["verts"] += len(vp)
         stats["tris"] += sum(len(i) // 3 for i, _ in prims)
 
     if not meshes:
         return None
+    # One skin for all parts (joints = every bone), so importers build one skeletal mesh; IBM = inverse bind world
+    # (= T(-d) * GEO matrix for bones the GEO skin blocks list, derived from the rest pose for the others).
+    ibm = [zy_matrix(m_inv(bind_world(i))) for i in range(len(bones))]
+    data = struct.pack(f"<{16 * len(ibm)}f", *[x for m in ibm for x in m])
+    while len(b.bin) % 4:
+        b.bin.append(0)
+    b.views.append({"buffer": 0, "byteOffset": len(b.bin), "byteLength": len(data)})
+    b.bin += data
+    b.accessors.append({"bufferView": len(b.views) - 1, "componentType": FLOAT, "count": len(ibm), "type": "MAT4"})
+    skins.append({"name": name, "joints": list(range(len(bones))), "inverseBindMatrices": len(b.accessors) - 1,
+                  "skeleton": roots[0]})
+    nodes.append({"name": name + "_mesh", "mesh": 0, "skin": 0})
+    mesh_nodes.append(len(nodes) - 1)
     nodes.append({"name": name, "children": roots + mesh_nodes,
                   "extras": {"units": "metres, Y-up (converted from Jade Z-up)"}})
     animations = add_animations(b, nodes, len(nodes) - 1, bones, clips or [])

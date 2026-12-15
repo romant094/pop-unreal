@@ -1,0 +1,130 @@
+"""Game collision for imported maps (runs inside the editor's Python).
+
+The game's own collision (extracted/collision/<world>.gltf, tools/collision.py) is what gameplay was authored
+against (invisible walls, simplified floors), so it is used instead of the render meshes:
+  - a copy of the glTF with nodes/meshes renamed UCX_* -> COL_* / ZDX_* -> ZONE_* (Interchange treats UCX_ as
+    collision hulls of a same-named render mesh and would drop them) is imported into the map, assets under
+    /Game/Levels/<world>_Collision;
+  - COL_* actors: hidden in game, cast no shadow, collision BlockAll, mesh collision = complex as simple
+    (exact triangles); ZONE_* actors (detection zones / triggers, later gameplay): hidden, no collision;
+  - render meshes of the level: collision disabled.
+Actors are tagged "pop_collision" and put in outliner folder PopCollision; a re-run replaces them.
+
+Usage (headless, via tools/ue_run.sh): ue_collision.py [WORLD ...]   (default 0101_Entree; "all" = every world)
+Summary in <repo>/scratch/ue/ue_collision.out.
+"""
+import glob
+import json
+import os
+import shutil
+import sys
+
+import unreal
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TAG = "pop_collision"
+EAS = unreal.EditorAssetLibrary
+
+
+def log(msg):
+    unreal.log_warning("[ue_collision] " + msg)
+    os.makedirs(os.path.join(REPO, "scratch", "ue"), exist_ok=True)
+    with open(os.path.join(REPO, "scratch", "ue", "ue_collision.out"), "a") as f:
+        f.write(msg + "\n")
+
+
+def renamed_copy(world):
+    src = os.path.join(REPO, "extracted", "collision", world + ".gltf")
+    if not os.path.exists(src):
+        return None
+    out = os.path.join(REPO, "scratch", "ue", "col")
+    os.makedirs(out, exist_ok=True)
+    g = json.load(open(src))
+    for coll in (g.get("nodes", []), g.get("meshes", [])):
+        for n in coll:
+            nm = n.get("name", "")
+            if nm.startswith("UCX_"):
+                n["name"] = "COL_" + nm[4:]
+            elif nm.startswith("ZDX_"):
+                n["name"] = "ZONE_" + nm[4:]
+    name = world + "_Collision"
+    for b in g.get("buffers", []):
+        shutil.copy2(os.path.join(os.path.dirname(src), b["uri"]), os.path.join(out, b["uri"]))
+    g["scenes"][0]["name"] = name
+    dst = os.path.join(out, name + ".gltf")
+    json.dump(g, open(dst, "w"))
+    return dst
+
+
+def apply(world):
+    map_path = "/Game/Maps/" + world
+    gl = renamed_copy(world)
+    if not gl or not EAS.does_asset_exist(map_path):
+        return None
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    les.load_level(map_path)
+    before = set(a.get_path_name() for a in eas.get_all_level_actors())
+    old = [a for a in eas.get_all_level_actors() if TAG in [str(t) for t in a.tags]]
+    if old:
+        eas.destroy_actors(old)
+    content = f"/Game/Levels/{world}_Collision"
+    if EAS.does_directory_exist(content):
+        EAS.delete_directory(content)
+    mgr = unreal.InterchangeManager.get_interchange_manager_scripted()
+    params = unreal.ImportAssetParameters()
+    params.is_automated = True
+    params.replace_existing = True
+    mgr.import_scene("/Game/Levels", unreal.InterchangeManager.create_source_data(gl), params)
+    mgr.wait_until_all_tasks_done(False)
+
+    n = {"col": 0, "zones": 0, "render_off": 0}
+    meshes = set()
+    for a in eas.get_all_level_actors():
+        label = a.get_actor_label()
+        new = a.get_path_name() not in before or TAG in [str(t) for t in a.tags]
+        comps = a.get_components_by_class(unreal.StaticMeshComponent)
+        if new and (label.startswith("COL_") or label.startswith("ZONE_") or label.startswith(world)):
+            a.tags = [TAG]
+            a.set_folder_path("PopCollision")
+            a.set_actor_hidden_in_game(True)
+            for c in comps:
+                c.set_editor_property("cast_shadow", False)
+                c.set_visibility(False)
+                if label.startswith("COL_"):
+                    c.set_collision_profile_name("BlockAll")
+                    if c.static_mesh:
+                        meshes.add(c.static_mesh)
+                else:
+                    c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+            n["col" if label.startswith("COL_") else "zones"] += label.startswith("COL_") or label.startswith("ZONE_")
+        elif not new:
+            for c in comps:
+                if c.get_collision_enabled() != unreal.CollisionEnabled.NO_COLLISION:
+                    c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+                    n["render_off"] += 1
+    for sm in meshes:
+        bs = sm.get_editor_property("body_setup")
+        if bs:
+            bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            EAS.save_loaded_asset(sm)
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(False, True)
+    les.save_current_level()
+    log(f"{world}: {n['col']} collision actors ({len(meshes)} meshes, complex as simple), {n['zones']} zones, "
+        f"render collision off on {n['render_off']} components")
+    return n
+
+
+def main(argv):
+    worlds = argv or ["0101_Entree"]
+    if worlds == ["all"]:
+        worlds = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(REPO, "extracted/collision/*.gltf")))
+    for w in worlds:
+        try:
+            apply(w)
+        except Exception as e:  # keep going
+            log(f"{w}: FAIL {type(e).__name__}: {e}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -45,7 +45,7 @@ MODES = {"OPAQUE": ("M_Pop_Opaque", unreal.BlendMode.BLEND_OPAQUE),
 # Jade blend (glTF extras jade_blend) -> master; the rest of the alpha blends are plain translucency
 BLEND_MASTER = {"add": "ADD", "glow": "ADD", "sub": "SUB"}
 FULL_LIGHT = 4  # Jade colour op: ignore vertex lighting
-VERSION = "pop-master-v4"  # bump to rebuild the masters
+VERSION = "pop-master-v5"  # bump to rebuild the masters
 
 
 def log(msg):
@@ -73,6 +73,7 @@ def build_master(name, blend):
     else:
         m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("blend_mode", blend)
+    m.set_editor_property("used_with_skeletal_mesh", True)  # characters use the same masters
     m.set_editor_property("two_sided", blend != unreal.BlendMode.BLEND_OPAQUE)
     unlit = blend not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)
     if unlit:  # translucent / additive / modulate: baked look only (cheap, no scene lights or specular on them)

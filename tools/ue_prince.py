@@ -12,7 +12,12 @@ Usage (headless, via tools/ue_run.sh): ue_prince.py [--reimport]    Summary in <
 import os
 import sys
 
+import json
+
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ue_materials  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = "/Game/Pop/Characters"
@@ -43,6 +48,7 @@ def import_prince(force):
     params = unreal.ImportAssetParameters()
     params.is_automated = True
     params.replace_existing = True
+    # the glTF has one skin for all parts, so Interchange's default (combine by skeleton) gives one skeletal mesh
     mgr.import_asset(DEST, src, params)
     mgr.wait_until_all_tasks_done(False)
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(False, True)
@@ -50,9 +56,40 @@ def import_prince(force):
 
 def anim(name):
     for a in find("AnimSequence"):
-        if str(a.asset_name) == name or str(a.asset_name).endswith("_" + name):
+        if str(a.asset_name).endswith(name):  # Interchange names clips <glTF scene><clip>, e.g. Princeact_001
             return unreal.load_asset(str(a.package_name))
     return None
+
+
+def assign_materials(sk):
+    """Slots -> instances of the Pop masters (lit: BakedLight 0, the character is lit by the level's lights)."""
+    g = json.load(open(os.path.join(REPO, "extracted/characters/Prince.gltf")))
+    images, textures = g.get("images", []), g.get("textures", [])
+    ms = ue_materials.masters()
+    tex_dir = f"{ROOT}/Textures"
+    mats = sk.get_editor_property("materials")
+    n = 0
+    for i, sl in enumerate(mats):
+        name = str(sl.get_editor_property("material_slot_name"))
+        mat = next((m for m in g["materials"] if m["name"] == name), None)
+        if not mat:
+            continue
+        t = mat.get("pbrMetallicRoughness", {}).get("baseColorTexture")
+        key = images[textures[t["index"]]["source"]]["name"] if t else None
+        mode = mat.get("alphaMode", "OPAQUE")
+        if mode == "BLEND":
+            mode = ue_materials.BLEND_MASTER.get(mat.get("extras", {}).get("jade_blend"), "BLEND")
+        tex = unreal.load_asset(f"{tex_dir}/{key}") if key else None
+        mi = ue_materials.make_instance(ms[mode], f"{ROOT}/PopMaterials", "MI_" + name, tex, None,
+                                        mat.get("alphaCutoff") if mode == "MASK" else None)
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mi, "BakedLight", 0.0)
+        EAS.save_loaded_asset(mi)
+        sl.set_editor_property("material_interface", mi)
+        mats[i] = sl
+        n += 1
+    sk.set_editor_property("materials", mats)
+    EAS.save_loaded_asset(sk)
+    log(f"materials: {n}/{len(mats)} slots -> Pop masters (lit)")
 
 
 def main(argv):
@@ -66,6 +103,7 @@ def main(argv):
     if str(sks[0].asset_name) != "SK_Prince":
         EAS.rename_asset(str(sks[0].package_name), f"{ROOT}/SK_Prince")
         sk = unreal.load_asset(f"{ROOT}/SK_Prince")
+    assign_materials(sk)
     samples = []
     for name, speed in LOCO:
         seq = anim(name)
@@ -78,10 +116,11 @@ def main(argv):
         samples.append((seq, speed))
     path = f"{ROOT}/BS_Locomotion"
     if EAS.does_asset_exist(path):
-        EAS.delete_asset(path)
-    f = unreal.BlendSpaceFactory1D()
-    f.set_editor_property("target_skeleton", sk.skeleton)
-    bs = unreal.AssetToolsHelpers.get_asset_tools().create_asset("BS_Locomotion", ROOT, unreal.BlendSpace1D, f)
+        bs = unreal.load_asset(path)
+    else:
+        f = unreal.BlendSpaceFactory1D()
+        f.set_editor_property("target_skeleton", sk.skeleton)
+        bs = unreal.AssetToolsHelpers.get_asset_tools().create_asset("BS_Locomotion", ROOT, unreal.BlendSpace1D, f)
     params = bs.get_editor_property("blend_parameters")
     p0 = params[0]
     p0.set_editor_property("display_name", "Speed")
