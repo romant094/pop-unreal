@@ -22,6 +22,13 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* Instigator, AActor* Causer) override;
+
+	UPROPERTY(EditAnywhere, Category = "Pop|Combat") float MaxHealth = 100.f;
+	UPROPERTY(VisibleAnywhere, Category = "Pop|Combat") float Health = 100.f;
+	UPROPERTY(EditAnywhere, Category = "Pop|Combat") float AttackDamage = 25.f;
+	bool IsBlocking() const { return bBlocking; }
+
 	/** Back to the speed-driven locomotion blend space (after a traversal clip). */
 	void RestoreLocomotion();
 
@@ -66,6 +73,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> PauseAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> RollAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> RewindAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> AttackAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> BlockAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> DaggerAction;
 
 protected:
 	virtual void BeginPlay() override;
@@ -94,6 +104,20 @@ private:
 	void JumpPressed();
 	void JumpReleased();
 	void RollPressed();
+	void AttackPressed();
+	void BlockStarted();
+	void BlockCompleted();
+	void DaggerPressed();
+	void CombatTick(float Dt);
+	void Die();
+	int32 Combo = 0;
+	float AttackTime = -1.f;     // time into the current swing, <0 = not attacking
+	float AttackLength = 0.f;
+	bool bAttackHit = false;
+	bool bComboQueued = false;
+	bool bBlocking = false;
+	bool bDead = false;
+	UPROPERTY() TObjectPtr<class UPopHud> Hud;
 	void RewindStarted();
 	void RewindCompleted();
 	UPROPERTY(VisibleAnywhere, Category = "Pop|Rewind") TObjectPtr<class UPopRewindComponent> Rewind;

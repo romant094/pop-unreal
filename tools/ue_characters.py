@@ -1,13 +1,16 @@
-"""Prince for the player character (runs inside the editor's Python).
+"""Characters for gameplay (runs inside the editor's Python): Prince (player) and enemies.
 
-1. Interchange import of extracted/characters/Prince.gltf into /Game/Pop/Characters/Prince (skeletal mesh, skeleton,
-   653 animation sequences act_NNN) -- skipped when the skeletal mesh already exists (pass --reimport to force).
-2. Locomotion clips (in place: root motion off, root locked; CharacterMovement moves the capsule):
-   idle act_001 (0 m/s), walk act_003 (0.77 m/s), jog act_006 (3.25 m/s), run act_004 (5.17 m/s); clip speeds
-   measured from the root-motion channel. BS_Locomotion: BlendSpace1D over Speed (cm/s) 0..520 with these samples.
-APopCharacter loads SK_Prince / BS_Locomotion from these paths (see PopCharacter.cpp).
+Per character in CHARS:
+1. Interchange import of extracted/characters/<Name>.gltf into /Game/Pop/Characters/<Name> (skeletal mesh SK_<Name>,
+   skeleton, animation sequences <Name>act_NNN) -- skipped when the skeletal mesh exists (--reimport forces it).
+2. Material slots -> instances of the Pop masters, lit (BakedLight 0): characters are lit by the level's lights.
+3. Clips used in C++ play in place (root motion off, root locked; the capsule is moved by CharacterMovement or the
+   traversal code). BS_Locomotion: BlendSpace1D over Speed (cm/s) with the character's locomotion clips; clip speeds
+   measured from the root-motion channel (tools/research/clip_motion.py).
+Clip choice: Prince from the AI behaviours (ACTActionSet(N) = act_N); enemies from root motion (see CHARS comments).
 
-Usage (headless, via tools/ue_run.sh): ue_prince.py [--reimport]    Summary in <repo>/scratch/ue/ue_prince.out.
+Usage (headless, via tools/ue_run.sh): ue_characters.py [NAME ...] [--reimport]   (default: all)
+Summary in <repo>/scratch/ue/ue_prince.out.
 """
 import os
 import sys
@@ -21,12 +24,22 @@ import ue_materials  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = "/Game/Pop/Characters"
-ROOT = f"{DEST}/Prince"
+ROOT = f"{DEST}/Prince"  # current character (set per character in main)
 EAS = unreal.EditorAssetLibrary
-LOCO = [("act_001", 0.0), ("act_003", 77.0), ("act_006", 325.0), ("act_004", 517.0)]
-# traversal clips (PopTraversal.cpp; numbers from the Prince AI behaviours): played in place, capsule moved in C++
-PARKOUR = ["act_077_0", "act_077_1", "act_078_0", "act_078_1", "act_083", "act_093", "act_094", "act_095", "act_096",
-           "act_107", "act_108", "act_117", "act_118"]
+CHARS = {
+    # idle 001, walk 003 (0.77 m/s), jog 006 (3.25), run 004 (5.17); traversal (PopTraversal.cpp, AI Walling/LedgeHang);
+    # combat (AI combat function 057ccb6e): attacks 547/557/565, side dodges 469/474, stance steps 580-583, block 434
+    "Prince": {"max_speed": 520.0,
+               "loco": [("act_001", 0.0), ("act_003", 77.0), ("act_006", 325.0), ("act_004", 517.0)],
+               "lock": ["act_077_0", "act_077_1", "act_078_0", "act_078_1", "act_083", "act_093", "act_094", "act_095",
+                        "act_096", "act_107", "act_108", "act_117", "act_118", "act_547_0", "act_557_0", "act_565_0",
+                        "act_469", "act_474", "act_434_0", "act_444"]},
+    # sand creature: idle 000, walk 001 (1.03 m/s), run 003 (1.9 m/s); attacks 050 / 120 (small forward step),
+    # hit 023 (step back), knock back 074, death 007_0 (falls back and sinks)
+    "SandMan_01": {"max_speed": 190.0,
+                   "loco": [("act_000", 0.0), ("act_001", 103.0), ("act_003", 188.0)],
+                   "lock": ["act_050", "act_120", "act_023", "act_074", "act_007_0", "act_004_0"]},
+}
 
 
 def log(msg):
@@ -41,13 +54,13 @@ def find(cls_name):
     return [a for a in reg.get_assets_by_path(ROOT, recursive=True) if str(a.asset_class_path.asset_name) == cls_name]
 
 
-def import_prince(force):
+def import_char(name, force):
     if find("SkeletalMesh") and not force:
         return
     if force and EAS.does_directory_exist(ROOT):
         EAS.delete_directory(ROOT)
     mgr = unreal.InterchangeManager.get_interchange_manager_scripted()
-    src = unreal.InterchangeManager.create_source_data(os.path.join(REPO, "extracted/characters/Prince.gltf"))
+    src = unreal.InterchangeManager.create_source_data(os.path.join(REPO, f"extracted/characters/{name}.gltf"))
     params = unreal.ImportAssetParameters()
     params.is_automated = True
     params.replace_existing = True
@@ -64,9 +77,9 @@ def anim(name):
     return None
 
 
-def assign_materials(sk):
+def assign_materials(sk, name):
     """Slots -> instances of the Pop masters (lit: BakedLight 0, the character is lit by the level's lights)."""
-    g = json.load(open(os.path.join(REPO, "extracted/characters/Prince.gltf")))
+    g = json.load(open(os.path.join(REPO, f"extracted/characters/{name}.gltf")))
     images, textures = g.get("images", []), g.get("textures", [])
     ms = ue_materials.masters()
     tex_dir = f"{ROOT}/Textures"
@@ -95,37 +108,35 @@ def assign_materials(sk):
     log(f"materials: {n}/{len(mats)} slots -> Pop masters (lit)")
 
 
-def main(argv):
-    import_prince("--reimport" in argv)
+def setup(name, cfg, force):
+    global ROOT
+    ROOT = f"{DEST}/{name}"
+    import_char(name, force)
     sks = find("SkeletalMesh")
-    log("skeletal meshes: " + ", ".join(f"{a.package_name}" for a in sks))
-    log(f"animations: {len(find('AnimSequence'))}, skeletons: {len(find('Skeleton'))}")
+    log(f"{name}: skeletal meshes: " + ", ".join(f"{a.package_name}" for a in sks))
+    log(f"{name}: animations: {len(find('AnimSequence'))}, skeletons: {len(find('Skeleton'))}")
     if not sks:
         return
     sk = unreal.load_asset(str(sks[0].package_name))
-    if str(sks[0].asset_name) != "SK_Prince":
-        EAS.rename_asset(str(sks[0].package_name), f"{ROOT}/SK_Prince")
-        sk = unreal.load_asset(f"{ROOT}/SK_Prince")
-    assign_materials(sk)
-    samples = []
-    for name, speed in LOCO:
-        seq = anim(name)
+    if str(sks[0].asset_name) != f"SK_{name}":
+        EAS.rename_asset(str(sks[0].package_name), f"{ROOT}/SK_{name}")
+        sk = unreal.load_asset(f"{ROOT}/SK_{name}")
+    assign_materials(sk, name)
+    samples, locked = [], 0
+    for clip, speed in cfg["loco"]:
+        seq = anim(clip)
         if not seq:
-            log("missing clip " + name)
+            log(f"{name}: missing clip {clip}")
             continue
-        seq.set_editor_property("enable_root_motion", False)
-        seq.set_editor_property("force_root_lock", True)
-        EAS.save_loaded_asset(seq)
         samples.append((seq, speed))
-    locked = 0
-    for name in PARKOUR:
-        seq = anim(name)
+    for clip in [c for c, _ in cfg["loco"]] + cfg["lock"]:
+        seq = anim(clip)
         if seq:
             seq.set_editor_property("enable_root_motion", False)
             seq.set_editor_property("force_root_lock", True)
             EAS.save_loaded_asset(seq)
             locked += 1
-    log(f"traversal clips root-locked: {locked}/{len(PARKOUR)}")
+    log(f"{name}: clips root-locked: {locked}/{len(cfg['loco']) + len(cfg['lock'])}")
     path = f"{ROOT}/BS_Locomotion"
     if EAS.does_asset_exist(path):
         bs = unreal.load_asset(path)
@@ -137,14 +148,20 @@ def main(argv):
     p0 = params[0]
     p0.set_editor_property("display_name", "Speed")
     p0.set_editor_property("min", 0.0)
-    p0.set_editor_property("max", 520.0)
+    p0.set_editor_property("max", cfg["max_speed"])
     p0.set_editor_property("grid_num", 4)
     params[0] = p0
     bs.set_editor_property("blend_parameters", params)
     bs.set_editor_property("sample_data", [unreal.BlendSample(animation=s, sample_value=unreal.Vector(v, 0, 0)) for s, v in samples])
     EAS.save_loaded_asset(bs)
     got = bs.get_editor_property("sample_data")
-    log(f"BS_Locomotion: {len(got)} samples " + ", ".join(f"{s.animation.get_name()}@{s.sample_value.x:.0f}" for s in got))
+    log(f"{name}: BS_Locomotion {len(got)} samples " + ", ".join(f"{s.animation.get_name()}@{s.sample_value.x:.0f}" for s in got))
+
+
+def main(argv):
+    names = [a for a in argv if not a.startswith("--")] or list(CHARS)
+    for n in names:
+        setup(n, CHARS[n], "--reimport" in argv)
 
 
 if __name__ == "__main__":

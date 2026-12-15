@@ -17,6 +17,12 @@
 #include "PopControlSettings.h"
 #include "PopControlsMenu.h"
 #include "PopMoveMath.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/OverlapResult.h"
+#include "Kismet/GameplayStatics.h"
+#include "PopAnim.h"
+#include "PopEnemy.h"
+#include "PopHud.h"
 #include "PopRewind.h"
 #include "PopTraversal.h"
 #include "UserSettings/EnhancedInputUserSettings.h"
@@ -79,6 +85,9 @@ void APopCharacter::LoadDefaultInputAssets()
 	Load(PauseAction, TEXT("/Game/Pop/Input/IA_Pause.IA_Pause"));
 	Load(RollAction, TEXT("/Game/Pop/Input/IA_Roll.IA_Roll"));
 	Load(RewindAction, TEXT("/Game/Pop/Input/IA_Rewind.IA_Rewind"));
+	Load(AttackAction, TEXT("/Game/Pop/Input/IA_Attack.IA_Attack"));
+	Load(BlockAction, TEXT("/Game/Pop/Input/IA_Block.IA_Block"));
+	Load(DaggerAction, TEXT("/Game/Pop/Input/IA_Vault.IA_Vault")); // Triangle: vault / dagger power
 }
 
 void APopCharacter::BeginPlay()
@@ -88,6 +97,15 @@ void APopCharacter::BeginPlay()
 	GetCharacterMovement()->MinAnalogWalkSpeed = MinAnalogSpeed;
 	SetupVisuals();
 	Traversal = MakeShared<FPopTraversal>(this);
+	Health = MaxHealth;
+	if (APlayerController* HudPC = Cast<APlayerController>(Controller))
+	{
+		Hud = CreateWidget<UPopHud>(HudPC, UPopHud::StaticClass());
+		if (Hud)
+		{
+			Hud->AddToViewport(1);
+		}
+	}
 	BaseYawRate = StickYawRate;
 	BasePitchRate = StickPitchRate;
 	ApplyControlSettings();
@@ -96,6 +114,12 @@ void APopCharacter::BeginPlay()
 	{
 		if (ParkourScenario == TEXT("side")) SetActorLocation(FVector(0.f, 1420.f, 92.f));
 		if (ParkourScenario == TEXT("hang")) SetActorLocation(FVector(0.f, -1000.f, 92.f));
+		if (ParkourScenario == TEXT("combat"))
+		{
+			FActorSpawnParameters P;
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+			GetWorld()->SpawnActor<APopEnemy>(APopEnemy::StaticClass(), GetActorLocation() + GetActorForwardVector() * 500.f, FRotator(0.f, 180.f, 0.f), P);
+		}
 	}
 	bAutoTest = bParkourTest || FParse::Param(FCommandLine::Get(), TEXT("PopAutoTest"));
 	if (FParse::Param(FCommandLine::Get(), TEXT("PopMenuTest")))
@@ -157,6 +181,10 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	static const FPhase RewindTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.6f, 0.8f}, TEXT("run")},
 		{5.5f, {0.f, 0.f}, TEXT("rewind")}, {6.f, {0.f, 0.f}, TEXT("release")}, {7.f, {0.f, 0.f}, TEXT("rewind2")},
 		{7.5f, {0.f, 0.f}, TEXT("release")}, {8.f, {0.f, 0.f}, TEXT("rewind3")}, {9.f, {0.f, 0.f}, TEXT("release")}};
+	static const FPhase CombatTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {3.5f, {0.f, 0.f}, TEXT("block")}, {4.5f, {0.f, 0.f}, TEXT("unblock")},
+		{4.6f, {0.f, 0.f}, TEXT("attack")}, {4.8f, {0.f, 0.f}, TEXT("attack")}, {5.0f, {0.f, 0.f}, TEXT("attack")}, {6.5f, {0.f, 0.f}, TEXT("wait")},
+		{6.6f, {0.f, 0.f}, TEXT("attack")}, {6.8f, {0.f, 0.f}, TEXT("attack")}, {7.0f, {0.f, 0.f}, TEXT("attack")}, {8.5f, {0.f, 0.f}, TEXT("wait")},
+		{8.6f, {0.f, 0.f}, TEXT("dagger")}, {10.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
 		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
@@ -166,6 +194,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	{
 		List = ParkourScenario == TEXT("climb") ? TArrayView<const FPhase>(Climb) : ParkourScenario == TEXT("side") ? TArrayView<const FPhase>(Side)
 			: ParkourScenario == TEXT("hang") ? TArrayView<const FPhase>(Hang) : ParkourScenario == TEXT("rewind") ? TArrayView<const FPhase>(RewindTest)
+			: ParkourScenario == TEXT("combat") ? TArrayView<const FPhase>(CombatTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
@@ -186,6 +215,14 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("release")) == 0)
 			{
 				RewindCompleted();
+			}
+			if (bParkourTest && I != LastPhase)
+			{
+				const FString N = Cur->Name;
+				if (N == TEXT("attack")) AttackPressed();
+				else if (N == TEXT("dagger")) DaggerPressed();
+				else if (N == TEXT("block")) BlockStarted();
+				else if (N == TEXT("unblock")) BlockCompleted();
 			}
 			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("drop")) == 0)
 			{
@@ -216,9 +253,9 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	if (AutoTime >= AutoNextLog)
 	{
 		AutoNextLog += bParkourTest ? 0.25f : 0.5f;
-		UE_LOG(LogTemp, Display, TEXT("PopAutoTest t=%.1f %s speed=%.0f cm/s pos=%s floor=%d state=%s"), AutoTime, Cur->Name,
+		UE_LOG(LogTemp, Display, TEXT("PopAutoTest t=%.1f %s speed=%.0f cm/s pos=%s floor=%d state=%s health=%.0f"), AutoTime, Cur->Name,
 			GetVelocity().Size2D(), *GetActorLocation().ToCompactString(), GetCharacterMovement()->IsMovingOnGround() ? 1 : 0,
-			Traversal ? Traversal->StateName() : TEXT("-"));
+			Traversal ? Traversal->StateName() : TEXT("-"), Health);
 	}
 	static const float NormalShots[] = {3.5f, 7.5f, 10.5f, 13.5f, 16.5f};
 	static const float ParkourShots[] = {3.f, 4.f, 5.5f, 6.5f, 8.5f};
@@ -309,6 +346,13 @@ void APopCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 		EIC->BindAction(RewindAction, ETriggerEvent::Started, this, &APopCharacter::RewindStarted);
 		EIC->BindAction(RewindAction, ETriggerEvent::Completed, this, &APopCharacter::RewindCompleted);
 	}
+	if (AttackAction) EIC->BindAction(AttackAction, ETriggerEvent::Started, this, &APopCharacter::AttackPressed);
+	if (DaggerAction) EIC->BindAction(DaggerAction, ETriggerEvent::Started, this, &APopCharacter::DaggerPressed);
+	if (BlockAction)
+	{
+		EIC->BindAction(BlockAction, ETriggerEvent::Started, this, &APopCharacter::BlockStarted);
+		EIC->BindAction(BlockAction, ETriggerEvent::Completed, this, &APopCharacter::BlockCompleted);
+	}
 	if (RollAction) EIC->BindAction(RollAction, ETriggerEvent::Started, this, &APopCharacter::RollPressed);
 	if (PauseAction) EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &APopCharacter::PausePressed);
 	if (WalkAction)
@@ -362,6 +406,14 @@ void APopCharacter::ApplyMoveInput(FVector2D In)
 	if (const UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>(); RS && RS->IsRewinding())
 	{
 		return;
+	}
+	if (bDead || AttackTime >= 0.f)
+	{
+		return;
+	}
+	if (bBlocking)
+	{
+		Scale = FMath::Min(Scale, WalkFraction); // shuffle slowly while blocking
 	}
 	AddMovementInput(Dir, Scale);
 }
@@ -426,6 +478,164 @@ void APopCharacter::RollPressed()
 	}
 }
 
+namespace
+{
+	// Prince combat clips (AI combat function 057ccb6e): combo 547 -> 557 -> 565, block 434, death 62
+	constexpr int32 ComboClips[] = {547, 557, 565};
+	constexpr int32 ClipBlock = 434, ClipDeath = 62;
+}
+
+void APopCharacter::AttackPressed()
+{
+	if (bDead || (Traversal && Traversal->IsActive()) || bBlocking || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return;
+	}
+	if (AttackTime >= 0.f)
+	{
+		bComboQueued = Combo < 2; // chain within the current swing
+		return;
+	}
+	Combo = 0;
+	AttackTime = 0.f;
+	bAttackHit = false;
+	AttackLength = FMath::Max(PopAnim::Play(GetMesh(), TEXT("Prince"), ComboClips[0], false, 1.2f), 0.35f);
+}
+
+void APopCharacter::BlockStarted()
+{
+	if (bDead || AttackTime >= 0.f || (Traversal && Traversal->IsActive()))
+	{
+		return;
+	}
+	bBlocking = bToggleHolds ? !bBlocking : true;
+	if (bBlocking)
+	{
+		PopAnim::Play(GetMesh(), TEXT("Prince"), ClipBlock, true);
+	}
+	else
+	{
+		RestoreLocomotion();
+	}
+}
+
+void APopCharacter::BlockCompleted()
+{
+	if (!bToggleHolds && bBlocking)
+	{
+		bBlocking = false;
+		RestoreLocomotion();
+	}
+}
+
+void APopCharacter::DaggerPressed()
+{
+	// finisher: stab a downed sand creature within reach and absorb its sand
+	TArray<FOverlapResult> Hits;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(PopDagger), false, this);
+	GetWorld()->OverlapMultiByChannel(Hits, GetActorLocation(), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(220.f), Q);
+	for (const FOverlapResult& H : Hits)
+	{
+		if (APopEnemy* E = Cast<APopEnemy>(H.GetActor()); E && E->IsDowned())
+		{
+			SetActorRotation((E->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+			if (E->Absorb())
+			{
+				if (UPopRewindSubsystem* S = GetWorld()->GetSubsystem<UPopRewindSubsystem>())
+				{
+					S->SandTanks = FMath::Min(S->SandTanks + 1, S->MaxSandTanks);
+				}
+				PopAnim::Play(GetMesh(), TEXT("Prince"), ComboClips[2], false, 1.5f);
+				AttackTime = 0.f;
+				AttackLength = 0.5f;
+				bAttackHit = true;
+				return;
+			}
+		}
+	}
+}
+
+void APopCharacter::CombatTick(float Dt)
+{
+	if (AttackTime < 0.f)
+	{
+		return;
+	}
+	AttackTime += Dt;
+	if (!bAttackHit && AttackTime > AttackLength * 0.35f)
+	{
+		bAttackHit = true;
+		// lunge a little and hit everything in a cone in front
+		LaunchCharacter(GetActorForwardVector() * 300.f, true, false);
+		TArray<FOverlapResult> Hits;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(PopSword), false, this);
+		const FVector C = GetActorLocation() + GetActorForwardVector() * 110.f;
+		GetWorld()->OverlapMultiByChannel(Hits, C, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(100.f), Q);
+		TSet<AActor*> Done;
+		for (const FOverlapResult& H : Hits)
+		{
+			AActor* A = H.GetActor();
+			if (A && A != this && !Done.Contains(A) && Cast<APopEnemy>(A))
+			{
+				Done.Add(A);
+				UGameplayStatics::ApplyDamage(A, AttackDamage * (Combo == 2 ? 1.6f : 1.f), GetController(), this, UDamageType::StaticClass());
+			}
+		}
+	}
+	if (AttackTime >= AttackLength)
+	{
+		if (bComboQueued && Combo < 2)
+		{
+			++Combo;
+			bComboQueued = false;
+			AttackTime = 0.f;
+			bAttackHit = false;
+			AttackLength = FMath::Max(PopAnim::Play(GetMesh(), TEXT("Prince"), ComboClips[Combo], false, 1.2f), 0.35f);
+			return;
+		}
+		AttackTime = -1.f;
+		Combo = 0;
+		RestoreLocomotion();
+	}
+}
+
+float APopCharacter::TakeDamage(float Damage, const FDamageEvent& Event, AController* Instigator, AActor* Causer)
+{
+	if (bDead)
+	{
+		return 0.f;
+	}
+	if (bBlocking && Causer && FVector::DotProduct(GetActorForwardVector(), (Causer->GetActorLocation() - GetActorLocation()).GetSafeNormal2D()) > 0.3f)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PopCombat blocked %.0f"), Damage);
+		return 0.f;
+	}
+	Health = FMath::Max(0.f, Health - Damage);
+	UE_LOG(LogTemp, Display, TEXT("PopCombat prince hit %.0f, health %.0f"), Damage, Health);
+	if (Health <= 0.f)
+	{
+		Die();
+	}
+	return Damage;
+}
+
+void APopCharacter::Die()
+{
+	bDead = true;
+	UE_LOG(LogTemp, Display, TEXT("PopCombat prince died"));
+	GetCharacterMovement()->DisableMovement();
+	PopAnim::Play(GetMesh(), TEXT("Prince"), ClipDeath);
+	// original: rewind can undo death; here: restart the level after a moment unless the player rewinds
+	FTimerHandle H;
+	GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		if (bDead)
+		{
+			UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+		}
+	}), 3.f, false);
+}
+
 void APopCharacter::RewindStarted()
 {
 	if (UPopRewindSubsystem* S = GetWorld()->GetSubsystem<UPopRewindSubsystem>())
@@ -439,7 +649,11 @@ void APopCharacter::RewindStarted()
 		{
 			return; // keep it simple: no rewind in the middle of a wall move
 		}
-		S->StartRewind();
+		if (S->StartRewind() && bDead)
+		{
+			bDead = false; // the Dagger undoes the fatal blow
+			Health = MaxHealth * 0.5f;
+		}
 	}
 }
 
@@ -491,6 +705,7 @@ void APopCharacter::Tick(float DeltaSeconds)
 	{
 		AutoTestTick(DeltaSeconds);
 	}
+	CombatTick(DeltaSeconds);
 	if (Traversal)
 	{
 		Traversal->Tick(DeltaSeconds, LastStick, LastStickWorld);
@@ -505,7 +720,7 @@ void APopCharacter::Tick(float DeltaSeconds)
 		}
 	}
 	const UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>();
-	if ((!Traversal || !Traversal->IsActive()) && !(RS && RS->IsRewinding()))
+	if ((!Traversal || !Traversal->IsActive()) && !(RS && RS->IsRewinding()) && AttackTime < 0.f && !bBlocking && !bDead)
 	{
 		if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
 		{

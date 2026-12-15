@@ -9,6 +9,6 @@ L=~/Library/Logs/PopUnreal/PopUnreal.log
 pid=$!
 for i in $(seq 1 120); do sleep 3; grep -q "PopAutoTest done" $L 2>/dev/null && break; kill -0 $pid 2>/dev/null || break; done
 sleep 3; kill -9 $pid 2>/dev/null
-grep -h "PopAutoTest\|PopMenuTest\|PopTraversal\|PopRewind\|Error:" $L | grep -v "UnifiedErrorTest\|FError\|Sample Rate" | sed 's/^\[[^]]*\]\[[^]]*\]//' | tail -40
+grep -h "PopAutoTest\|PopMenuTest\|PopTraversal\|PopRewind\|PopEnemy\|PopCombat\|Error:" $L | grep -v "UnifiedErrorTest\|FError\|Sample Rate" | sed 's/^\[[^]]*\]\[[^]]*\]//' | tail -40
 for f in "$out"/*.png(N); do [[ $f == *_s.png ]] || sips -Z 1000 "$f" --out "${f%.png}_s.png" >/dev/null; done
 ls "$out"
