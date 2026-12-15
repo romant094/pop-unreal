@@ -24,7 +24,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 1.12 | Map sound events to objects (which sound plays where) | 🔶 | Not in the static data: no bank names or Dare ids in Jade records (numpy scan: only coincidental hits; 18 in animation AI events), sounds are started by compiled AI code. Needs AI decoding (1.14); decision: map by hand per level later (bank names: prince, traps, amb_fx, vo_*…) |
 | 1.13 | `POPData.BF` (menus, fonts), texture format 11 | 🔶 | `tools/popdata.py` → `extracted/popdata/`: 80 files (63 DDS UI textures, all readable; 3 `.mgm` menus = XML-like text; 12 `.mft` fonts, binary `Magm`, not decoded; gamepads/localisation `.dat`) |
 | 1.14 | Scripts / AI / triggers (Jade AI) | ✅ research | `docs/scripts.md`: 6116 AI instances, 149 models, 1516 functions = 311k bytecode nodes (complete in data, interpreted, few names), node-type table only for a PS2 prototype in Ray1Map. Decision: rewrite gameplay in UE, decode selectively (dumper for Prince + 0101 scripts) as reference |
-| 1.15 | Videos (Bink `.int`) | ⬜ | Needs a decoder (install) |
+| 1.15 | Videos (Bink `.int`) | ✅ | `tools/videos.py` (ffmpeg, native Bink 1 decoder) → `extracted/video/`: 52/52 MP4 (H.264 CRF 18 + AAC, all audio tracks kept: cinematics have 5 language tracks), 21.5 min, durations match |
 
 ## Phase 2 — Unreal import (on devmac)
 
@@ -70,3 +70,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: sound: sequence/layer resources (section2 types 12/13) assembled like vgmstream ubi_sb.c (layer block version 4: header block + fixed blocks with per-layer sizes; the bank's +0x60 is not the stream size on PC). Sound→object mapping not possible without AI.
 - 2026-12-15: textures: format codes from Ray1Map (TexFileType at +0x0A, JTX format at +0x28); format 11 = AlphaIntensity_4. POPData.BF: flat table (offset relative to table end, size, name).
 - 2026-12-15: AI research: function record = stack size, node buffer (8-byte nodes), string buffer — matches all 1516 functions; recommendation in `docs/scripts.md`.
+- 2026-12-15: videos: 52 Bink files converted with ffmpeg (no install needed beyond Homebrew ffmpeg).

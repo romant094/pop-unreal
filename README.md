@@ -19,6 +19,7 @@ Personal, non-distributed project. Tools are pure Python 3.9 (stdlib only), so n
 | `extracted/scene/` | Lights and fog per world as JSON, `scene.py`. |
 | `extracted/sound/events/` | Assembled sequences and layered streams + `_events.json`, `sound_events.py`. |
 | `extracted/popdata/` | Files from `POPData.BF` (UI DDS, menus, fonts), `popdata.py`. |
+| `extracted/video/` | Videos as MP4 (all audio tracks), `videos.py`. |
 | `docker/` | Wine image attempt (does not work for 32-bit tools on Apple Silicon; kept for reference). |
 
 ## Pipeline
@@ -77,7 +78,7 @@ Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → sca
 ## Known gaps
 
 - `POPData.BF`: extracted by `popdata.py` (DDS, menus as text); `.mft` fonts not decoded.
-- Texture format 11 (fonts/UI?), animations, skeletons, collision, lights, scripts (AI, triggers).
+- Scripts (AI bytecode, see `docs/scripts.md`), detection zones, `.mft` fonts, random sound groups.
 - Objects without a direct GEO reference (e.g. animated/skinned actors that use a skeleton) are not placed.
 - Objects parked far away (`z = -2000`, pooled breakables) are dropped by `gltf.py` (`--keep-parked` keeps them).
 - glTF: skinned meshes are exported static in bind pose; vertex colours (baked lighting) are in COLOR_0,
