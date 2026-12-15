@@ -3,7 +3,10 @@
   UnrealEditor PopUnreal.uproject -ExecCmds="py /abs/tools/ue_shot.py"
 (-ExecutePythonScript quits the editor right after the script returns.)
 Env: POP_MAP (default /Game/Maps/0101_Entree), POP_SHOT (default <repo>/scratch/ue_0101.png),
-POP_WAIT seconds before the shot (shader compilation, default 90), POP_QUIT=0 keeps the editor open.
+POP_WAIT seconds before the shot (shader compilation, default 90), POP_QUIT=0 keeps the editor open,
+POP_CAM="x,y,z,pitch,yaw" camera in UE cm/degrees instead of framing the whole level
+(Jade metres (x, y, z) -> UE cm (100x, -100y, 100z)).
+A temporary post-process volume sets manual exposure (baked-light materials are emissive; auto exposure blows them out).
 On devmac the editor hangs after "LogExit: Exiting." -- kill it (pkill -f UnrealEditor.app).
 """
 import os
@@ -48,13 +51,27 @@ def tick(dt):
         unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)
         state["step"] = 1
     elif state["step"] == 1 and t > 15:
-        frame_level()
+        cam = os.environ.get("POP_CAM")
+        if cam:
+            x, y, z, pitch, yaw = (float(v) for v in cam.split(","))
+            unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(
+                unreal.Vector(x, y, z), unreal.Rotator(roll=0, pitch=pitch, yaw=yaw))
+        else:
+            frame_level()
         # imported maps have no lights yet (task 2.4): add temporary ones, the map is not saved.
         # Note: "viewmode unlit" via execute_console_command does not reach the level viewport.
         eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
         eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 50000), unreal.Rotator(0, -50, 30))
         eas.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 50000))
         eas.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
+        ppv = eas.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
+        ppv.set_editor_property("unbound", True)
+        pps = ppv.get_editor_property("settings")
+        for k, v in (("override_auto_exposure_method", True), ("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL),
+                     ("override_auto_exposure_apply_physical_camera_exposure", True), ("auto_exposure_apply_physical_camera_exposure", False),
+                     ("override_auto_exposure_bias", True), ("auto_exposure_bias", 0.0)):
+            pps.set_editor_property(k, v)
+        ppv.set_editor_property("settings", pps)
         state["step"] = 2
     elif state["step"] == 2 and t > WAIT:
         if os.path.exists(SHOT):

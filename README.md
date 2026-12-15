@@ -83,5 +83,6 @@ Coordinates: Jade is Z-up, units ≈ metres. Unreal is Z-up, centimetres → sca
 - Scripts (AI bytecode, see `docs/scripts.md`), detection zones, `.mft` fonts, random sound groups.
 - Objects without a direct GEO reference (e.g. animated/skinned actors that use a skeleton) are not placed.
 - Objects parked far away (`z = -2000`, pooled breakables) are dropped by `gltf.py` (`--keep-parked` keeps them).
-- glTF: skinned meshes are exported static in bind pose; vertex colours (baked lighting) are in COLOR_0,
-  but Unreal materials ignore them unless a material uses Vertex Color.
+- glTF: skinned meshes are exported static in bind pose. Vertex colours (baked lighting) are in COLOR_0: per-object
+  RLI colours from the .gao visual (0x80 = full bright), else the GEO's own; in Unreal `tools/ue_materials.py`
+  assigns master materials that use them (texture × vertex colour × 2). Jade "sub" blend is approximated (Modulate).

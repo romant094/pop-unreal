@@ -5,7 +5,8 @@ Game object (.gao) record, as far as needed here:
   0x00 ".gao", u32 version, u32 ?, u32 ?, u32 name_len, char name[name_len]
   name_end + 10: matrix 4x4 f32, Jade row-vector form: rows I, J, K (rotation*scale), T (translation);
                  the 16th value is a type field, not 1.0.
-  Visual reference: first u32 in the record that is a GEO key; the next u32 is its material.
+  Visual reference: first u32 in the record that is a GEO key; the next u32 is its material;
+                    +18: u32 n + n x u32 vertex colours (RLI, per-instance baked lighting), n = 0 if none.
 Material records:
   type 4 (multi):  u32 4, u32 0, u32 n, n x sub-material key; element material index selects one
   type 5 (single): u32 5, u32 6, ... texture layers; the first TEX key after 0x18 is used as diffuse
@@ -42,7 +43,57 @@ def gao_info(ix, g):
                 geo = v
                 mat = struct.unpack_from("<I", g, j + 4)[0]
                 break
-    return {"name": name, "matrix": m, "geo": geo, "mat": mat}
+    rli = None
+    if geo is not None and j + 22 <= len(g):
+        # Visual (Ray1Map OBJ_GameObject_Visual, Montreal): geo, material, u32 draw mask, 4 bytes flags, 2 pad,
+        # u32 vertex colour count, colours (u32 0xAARRGGBB): per-instance baked lighting (RLI)
+        n = struct.unpack_from("<I", g, j + 18)[0]
+        if 0 < n < 0x100000 and j + 22 + 4 * n <= len(g):
+            rli = list(struct.unpack_from(f"<{n}I", g, j + 22))
+    return {"name": name, "matrix": m, "geo": geo, "mat": mat, "rli": rli}
+
+
+BLEND_NAMES = ["copy", "alpha", "alpha_premult", "alpha_dest", "alpha_dest_premult", "add", "sub", "glow",
+               "ps2_shadow", "special_contrast"]
+
+
+def material_layer(ix, mkey, elem_index, depth=0):
+    """Texture and render state of the material used by one element (first textured layer).
+    Single material (type 5, version 6): header 0x18 bytes, then 24-byte layers (layout from Ray1Map MAT_MTT):
+      +0 u32 (texture id, special flags, local alpha), +4 u32 flags: bits 0-11 flags (0x10 alpha test),
+      12-15 colour op (0 diffuse, 4 full light, 6 diffuse x2 ...), 16-19 blend (BLEND_NAMES), +8/+12 UV scale/speed,
+      +16 u32 (top 8 bits: alpha test value), +20 texture key.
+    Returns {"tex", "blend", "alpha_test", "cutoff", "colorop"} or None."""
+    d = ix.get(mkey) if mkey else None
+    if d is None or depth > 3 or len(d) < 8:
+        return None
+    t = struct.unpack_from("<I", d, 0)[0]
+    if t == 4 and len(d) >= 12:
+        n = struct.unpack_from("<I", d, 8)[0]
+        if n == 0 or len(d) < 12 + n * 4:
+            return None
+        sub = struct.unpack_from("<I", d, 12 + (elem_index % n) * 4)[0]
+        return material_layer(ix, sub, 0, depth + 1)
+    if t != 5:
+        return None
+    tex = material_texture(ix, mkey, 0)
+    out = {"tex": tex, "blend": 0, "alpha_test": False, "cutoff": 0.5, "colorop": 0}
+    if len(d) >= 0x30 and (len(d) - 0x18) % 24 == 0:
+        layers = range(0x18, len(d), 24)
+        lo = next((o for o in layers if struct.unpack_from("<I", d, o + 20)[0] == tex), 0x18)
+        f, r = struct.unpack_from("<I", d, lo + 4)[0], struct.unpack_from("<I", d, lo + 16)[0]
+        out.update(blend=(f >> 16) & 15, alpha_test=bool(f & 0x10), colorop=(f >> 12) & 15)
+        if out["alpha_test"] and r >> 24:
+            out["cutoff"] = round((r >> 24) / 255, 3)
+    return out
+
+
+def alpha_mode(layer):
+    """glTF alphaMode + Jade blend name for a material_layer() result."""
+    if not layer or layer["blend"] == 0:
+        return ("MASK" if layer and layer["alpha_test"] else "OPAQUE"), "copy"
+    name = BLEND_NAMES[layer["blend"]] if layer["blend"] < len(BLEND_NAMES) else str(layer["blend"])
+    return "BLEND", name
 
 
 def material_texture(ix, mkey, elem_index, depth=0):

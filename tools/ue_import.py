@@ -21,7 +21,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def log(msg):
-    unreal.log("[ue_import] " + msg)
+    # unreal.log (Info) and print are not in a commandlet's log: also append to <repo>/scratch/ue/ue_import.out
+    unreal.log_warning("[ue_import] " + msg)
+    os.makedirs(os.path.join(REPO, "scratch", "ue"), exist_ok=True)
+    with open(os.path.join(REPO, "scratch", "ue", "ue_import.out"), "a") as f:
+        f.write(msg + "\n")
 
 
 def new_map(map_path):
@@ -97,6 +101,10 @@ def main(argv):
     log("glTF " + gltf)
 
     world = new_map(map_path)
+    eas = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    if eas.does_directory_exist(content_path):  # stale meshes/materials of an earlier export
+        eas.delete_directory(content_path)
+        log("deleted old " + content_path)
     # Interchange adds a folder named after the glTF scene, so pass the parent folder
     ok = import_scene(gltf, "/Game/Levels", world)
     log("import_scene -> %s" % ok)

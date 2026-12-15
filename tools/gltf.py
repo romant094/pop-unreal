@@ -4,7 +4,9 @@
 Compared with level.py (OBJ):
   - one node per game object, with its name and matrix (hierarchy kept, objects stay separate);
   - one mesh per (GEO, material) pair, shared by all nodes that use it (instancing);
-  - glTF materials with base colour texture, alpha mode from the texture's alpha channel;
+  - glTF materials with base colour texture; alpha mode from the Jade material layer (level.material_layer:
+    copy -> OPAQUE, copy + alpha test -> MASK with the game's threshold, other blends -> BLEND; extras jade_blend /
+    jade_colorop keep the original blend (add, sub, ...) and colour op (full light, diffuse x2 ...));
   - vertex normals (when stored) and vertex colours (COLOR_0, the game's baked lighting).
 
 Conventions:
@@ -35,7 +37,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from geometry import GeoError, parse_geometry  # noqa: E402
 from jade import Index, parse_file  # noqa: E402
-from level import gao_info, material_texture  # noqa: E402
+from level import alpha_mode, gao_info, material_layer  # noqa: E402
 
 FLOAT, USHORT, UINT, UBYTE = 5126, 5123, 5125, 5121
 ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
@@ -58,34 +60,18 @@ def zy_matrix(m):
         out += [c[0], c[1], c[2], 0.0]
     return out + [t[0], t[1], t[2], 1.0]
 
-_alpha_cache = None
 
 
-def texture_alpha(tex_dir, key):
-    """'OPAQUE', 'MASK' or 'BLEND' from the PNG alpha channel; cached in tex_dir/_alpha.json."""
-    global _alpha_cache
-    path = os.path.join(tex_dir, "_alpha.json")
-    if _alpha_cache is None:
-        try:
-            _alpha_cache = json.load(open(path))
-        except (OSError, ValueError):
-            _alpha_cache = {}
-    k = f"{key:08x}"
-    if k not in _alpha_cache:
-        mode = "OPAQUE"
-        png = os.path.join(tex_dir, k + ".png")
-        if os.path.exists(png):
-            from imgcodec import read_png_rgba
-            try:
-                a = read_png_rgba(png)[2][3::4]
-                lo = sum(1 for v in a[::3] if v < 250)
-                if lo:
-                    mid = sum(1 for v in a[::3] if 8 < v < 248)
-                    mode = "BLEND" if mid > lo * 0.25 else "MASK"
-            except (ValueError, OSError):
-                pass
-        _alpha_cache[k] = mode
-    return _alpha_cache[k]
+def material_name(tk, mode, blend, cutoff, colorop):
+    """tex_<key>[_mask<cutoff>|_<blend>][_op<colorop>]: unique per render state, read back by tools/ue_materials.py."""
+    n = f"tex_{tk:08x}"
+    if mode == "MASK":
+        n += f"_mask{int(round(cutoff * 255))}"
+    elif mode == "BLEND":
+        n += "_" + blend
+    if colorop:
+        n += f"_op{colorop}"
+    return n
 
 
 def save_alpha_cache(tex_dir):
@@ -133,9 +119,12 @@ class Builder:
         return len(self.accessors) - 1
 
 
-def build_mesh(b, geo, prim_materials, name):
-    """prim_materials: material index (glTF) per element. Unwelds (point, uv) pairs into vertices."""
+def build_mesh(b, geo, prim_materials, name, rli=None):
+    """prim_materials: material index (glTF) per element. Unwelds (point, uv) pairs into vertices.
+    rli: per-instance vertex colours (gao visual), used instead of the GEO colours when given."""
     pts, nrm, col, uvs = geo["points"], geo["normals"], geo["colors"], geo["uvs"]
+    if rli and len(rli) >= len(pts):
+        col = rli
     remap, vp, vn, vc, vt = {}, [], [], [], []
     prims = []
     for el, mat in zip(geo["elements"], prim_materials):
@@ -197,11 +186,16 @@ def export(ix, wow, outdir, tex_dir, max_dist=1000.0, keep_parked=False, quiet=F
     tex_of, mat_of, mesh_of, geo_cache = {}, {}, {}, {}
     stats = {"gao": 0, "nodes": 0, "meshes": 0, "geo_fail": 0, "tris": 0}
 
-    def material_for(tk):
+    def material_for(layer):
+        tk = layer["tex"] if layer else None
         if tk is not None and not os.path.exists(os.path.join(tex_dir, f"{tk:08x}.png")):
             tk = None  # texture not decodable (see textures.py): fall back to untextured
-        if tk in mat_of:
-            return mat_of[tk]
+        mode, blend = alpha_mode(layer)
+        cutoff = layer["cutoff"] if mode == "MASK" else None
+        colorop = layer["colorop"] if layer else 0
+        mk = (tk, mode, blend, cutoff, colorop)
+        if mk in mat_of:
+            return mat_of[mk]
         if tk is None:
             materials.append({"name": "untextured", "pbrMetallicRoughness": {
                 "baseColorFactor": [0.6, 0.6, 0.6, 1], "metallicFactor": 0, "roughnessFactor": 1}})
@@ -211,17 +205,17 @@ def export(ix, wow, outdir, tex_dir, max_dist=1000.0, keep_parked=False, quiet=F
                 images.append({"uri": f"{TEX_SUB}/{tk:08x}.png", "name": f"{tk:08x}"})
                 textures.append({"source": len(images) - 1})
                 tex_of[tk] = len(textures) - 1
-            m = {"name": f"tex_{tk:08x}", "pbrMetallicRoughness": {
-                "baseColorTexture": {"index": tex_of[tk]}, "metallicFactor": 0, "roughnessFactor": 1}}
-            mode = texture_alpha(tex_dir, tk)
+            m = {"name": material_name(tk, mode, blend, cutoff, colorop), "pbrMetallicRoughness": {
+                "baseColorTexture": {"index": tex_of[tk]}, "metallicFactor": 0, "roughnessFactor": 1},
+                "extras": {"jade_blend": blend, "jade_colorop": colorop}}
             if mode != "OPAQUE":
                 m["alphaMode"] = mode
                 m["doubleSided"] = True
                 if mode == "MASK":
-                    m["alphaCutoff"] = 0.5
+                    m["alphaCutoff"] = cutoff
             materials.append(m)
-        mat_of[tk] = len(materials) - 1
-        return mat_of[tk]
+        mat_of[mk] = len(materials) - 1
+        return mat_of[mk]
 
     placed, parked = [], []
     seen = set()
@@ -248,14 +242,17 @@ def export(ix, wow, outdir, tex_dir, max_dist=1000.0, keep_parked=False, quiet=F
         if geo is None:
             stats["geo_fail"] += 1
             continue
-        if (gk, mk) not in mesh_of:
-            mats = [material_for(material_texture(ix, mk, el["material"])) for el in geo["elements"]]
-            mesh = build_mesh(b, geo, mats, f"geo_{gk:08x}_{mk:08x}")
+        rli = info.get("rli") if info.get("rli") and len(info["rli"]) >= len(geo["points"]) else None
+        mkey = (gk, mk, key if rli else None)  # objects with their own vertex colours get their own mesh
+        if mkey not in mesh_of:
+            mats = [material_for(material_layer(ix, mk, el["material"])) for el in geo["elements"]]
+            mesh = build_mesh(b, geo, mats, f"geo_{gk:08x}_{mk:08x}" + (f"_rli{key:08x}" if rli else ""), rli)
             if mesh:
                 meshes.append(mesh)
                 stats["tris"] += sum(len(el["triangles"]) for el in geo["elements"])
-            mesh_of[(gk, mk)] = len(meshes) - 1 if mesh else None
-        mi = mesh_of[(gk, mk)]
+            mesh_of[mkey] = len(meshes) - 1 if mesh else None
+            stats["rli"] = stats.get("rli", 0) + bool(rli and mesh)
+        mi = mesh_of[mkey]
         if mi is None:
             continue
         m = info["matrix"]

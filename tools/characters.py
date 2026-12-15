@@ -32,10 +32,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from geometry import GeoError, parse_geometry  # noqa: E402
-from gltf import FLOAT, UBYTE, Builder, TEX_SUB, copy_texture, texture_alpha, zy, zy_matrix  # noqa: E402
+from gltf import FLOAT, UBYTE, Builder, TEX_SUB, copy_texture, material_name, zy, zy_matrix  # noqa: E402
 from jade import Index  # noqa: E402
 import anims  # noqa: E402
-from level import gao_info, material_texture  # noqa: E402
+from level import alpha_mode, gao_info, material_layer  # noqa: E402
 
 SKIN_MARK = 0xC0DE2002
 
@@ -226,12 +226,17 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
     mat_of, tex_of = {}, {}
     stats = {"parts": 0, "verts": 0, "tris": 0, "max_infl": 0}
 
-    def material_for(tk):
+    def material_for(layer):
+        tk = layer["tex"] if layer else None
         if tk is not None and not os.path.exists(os.path.join(tex_dir, f"{tk:08x}.png")):
             tk = None
-        if tk in mat_of:
-            return mat_of[tk]
-        m = {"name": "untextured" if tk is None else f"tex_{tk:08x}",
+        mode, blend = alpha_mode(layer)
+        cutoff = layer["cutoff"] if mode == "MASK" else None
+        colorop = layer["colorop"] if layer else 0
+        key = (tk, mode, blend, cutoff, colorop)
+        if key in mat_of:
+            return mat_of[key]
+        m = {"name": "untextured" if tk is None else material_name(tk, mode, blend, cutoff, colorop),
              "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 1}}
         if tk is None:
             m["pbrMetallicRoughness"]["baseColorFactor"] = [0.6, 0.6, 0.6, 1]
@@ -242,14 +247,14 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
                 textures.append({"source": len(images) - 1, "sampler": 0})
                 tex_of[tk] = len(textures) - 1
             m["pbrMetallicRoughness"]["baseColorTexture"] = {"index": tex_of[tk]}
-            mode = texture_alpha(tex_dir, tk)
+            m["extras"] = {"jade_blend": blend, "jade_colorop": colorop}
             if mode != "OPAQUE":
                 m["alphaMode"], m["doubleSided"] = mode, True
                 if mode == "MASK":
-                    m["alphaCutoff"] = 0.5
+                    m["alphaCutoff"] = cutoff
         materials.append(m)
-        mat_of[tk] = len(materials) - 1
-        return mat_of[tk]
+        mat_of[key] = len(materials) - 1
+        return mat_of[key]
 
     # Rest pose = bind pose from the GEO inverse bind matrices (the stored skeleton pose can differ, e.g. NightFarah
     # lies on her side). Mesh vertices are shifted by d so the lowest point is at z = 0 (feet on the ground);
@@ -334,7 +339,7 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
                         vw.append(tuple(w for w, _ in ws))
                     idx.append(v)
             if idx:
-                prims.append((idx, material_for(material_texture(ix, mk, el["material"]))))
+                prims.append((idx, material_for(material_layer(ix, mk, el["material"]))))
         if not prims:
             continue
         attrs = {"POSITION": b.attr(vp, 3, minmax=True), "JOINTS_0": b.attr(vj, 4, UBYTE),

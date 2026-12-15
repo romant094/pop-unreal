@@ -1,0 +1,254 @@
+"""Master materials for imported levels and re-assignment of level meshes to them (runs inside the editor's Python).
+
+Masters (created once, /Game/Pop/Materials/; rebuilt when VERSION changes):
+  M_Pop_Opaque      Jade blend copy
+  M_Pop_Masked      copy + alpha test: mask = alpha + 0.5 - AlphaCutoff (the game's alpha test value), two-sided
+  M_Pop_Translucent alpha / premultiplied / dest-alpha blends: opacity = texture alpha, two-sided
+  M_Pop_Additive    add / glow: emissive * alpha added
+  M_Pop_Subtract    sub, approximated with Modulate: dest * (1 - colour * alpha)
+  Parameters: BaseTexture, Tint (untextured meshes use grey), VertexColorScale (2.0: Jade vertex colours are
+  0x80 = full bright), FullLight (Jade colour op "full light": vertex colours ignored), AlphaCutoff (masked),
+  BakedLight (0..1, default 1).
+  Shading: baked = texture * vertex colour * VertexColorScale (the original game's look, from the per-instance
+  RLI colours in COLOR_0). Emissive = baked * BakedLight, BaseColor = texture * (1 - BakedLight): BakedLight 1 shows
+  the original lighting regardless of scene lights; 0 gives a plain lit material for Lumen (task 2.4).
+  Meshes without COLOR_0 read vertex colour as white.
+
+For a level: every material slot of every static mesh under /Game/Levels/<name>/StaticMeshes (Interchange names
+the slot after the glTF material) gets MI_<glTF material name>, an instance of the master chosen from the glTF
+alphaMode / extras.jade_blend / jade_colorop, saved under /Game/Levels/<name>/PopMaterials. Nanite is switched off
+for meshes with translucent slots (Nanite does not render translucency). Material overrides that Interchange put on
+the actors of /Game/Maps/<name> are removed.
+
+Headless:
+  UnrealEditor-Cmd PopUnreal.uproject -run=pythonscript -script="/abs/tools/ue_materials.py [GLTF ...]"
+GLTF defaults to <repo>/extracted/gltf/0101_Entree.gltf. Prints a one-line summary per level.
+"""
+import json
+import os
+import sys
+
+import unreal
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MAT_DIR = "/Game/Pop/Materials"
+MEL = unreal.MaterialEditingLibrary
+EAS = unreal.EditorAssetLibrary
+MODES = {"OPAQUE": ("M_Pop_Opaque", unreal.BlendMode.BLEND_OPAQUE),
+         "MASK": ("M_Pop_Masked", unreal.BlendMode.BLEND_MASKED),
+         "BLEND": ("M_Pop_Translucent", unreal.BlendMode.BLEND_TRANSLUCENT),
+         "ADD": ("M_Pop_Additive", unreal.BlendMode.BLEND_ADDITIVE),
+         "SUB": ("M_Pop_Subtract", unreal.BlendMode.BLEND_MODULATE)}
+# Jade blend (glTF extras jade_blend) -> master; the rest of the alpha blends are plain translucency
+BLEND_MASTER = {"add": "ADD", "glow": "ADD", "sub": "SUB"}
+FULL_LIGHT = 4  # Jade colour op: ignore vertex lighting
+VERSION = "pop-master-v2"  # bump to rebuild the masters
+
+
+def log(msg):
+    # unreal.log (Info) and print are not in a commandlet's log: also append to <repo>/scratch/ue/ue_materials.out
+    unreal.log_warning("[ue_materials] " + msg)
+    os.makedirs(os.path.join(REPO, "scratch", "ue"), exist_ok=True)
+    with open(os.path.join(REPO, "scratch", "ue", "ue_materials.out"), "a") as f:
+        f.write(msg + "\n")
+
+
+def expr(m, cls, x, y, **props):
+    e = MEL.create_material_expression(m, cls, x, y)
+    for k, v in props.items():
+        e.set_editor_property(k, v)
+    return e
+
+
+def build_master(name, blend):
+    path = f"{MAT_DIR}/{name}"
+    if EAS.does_asset_exist(path):
+        m = unreal.load_asset(path)
+        if EAS.get_metadata_tag(m, "pop_version") == VERSION:
+            return m
+        MEL.delete_all_material_expressions(m)
+    else:
+        m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("blend_mode", blend)
+    m.set_editor_property("two_sided", blend != unreal.BlendMode.BLEND_OPAQUE)
+    if blend == unreal.BlendMode.BLEND_TRANSLUCENT:
+        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+
+    white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
+    tex = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 0, parameter_name="BaseTexture", texture=white)
+    tint = expr(m, unreal.MaterialExpressionVectorParameter, -900, 300, parameter_name="Tint",
+                default_value=unreal.LinearColor(1, 1, 1, 1))
+    albedo = expr(m, unreal.MaterialExpressionMultiply, -600, 100)
+    MEL.connect_material_expressions(tex, "RGB", albedo, "A")
+    MEL.connect_material_expressions(tint, "", albedo, "B")
+
+    vc = expr(m, unreal.MaterialExpressionVertexColor, -900, 500)
+    vscale = expr(m, unreal.MaterialExpressionScalarParameter, -900, 700, parameter_name="VertexColorScale", default_value=2.0)
+    light = expr(m, unreal.MaterialExpressionMultiply, -600, 500)
+    MEL.connect_material_expressions(vc, "", light, "A")
+    MEL.connect_material_expressions(vscale, "", light, "B")
+    full = expr(m, unreal.MaterialExpressionScalarParameter, -900, 900, parameter_name="FullLight", default_value=0.0)
+    lit = expr(m, unreal.MaterialExpressionLinearInterpolate, -450, 550)
+    one = expr(m, unreal.MaterialExpressionConstant, -600, 650, r=1.0)
+    MEL.connect_material_expressions(light, "", lit, "A")
+    MEL.connect_material_expressions(one, "", lit, "B")
+    MEL.connect_material_expressions(full, "", lit, "Alpha")
+    light = lit
+    baked = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
+    MEL.connect_material_expressions(albedo, "", baked, "A")
+    MEL.connect_material_expressions(light, "", baked, "B")
+
+    bl = expr(m, unreal.MaterialExpressionScalarParameter, -600, 800, parameter_name="BakedLight", default_value=1.0)
+    emis = expr(m, unreal.MaterialExpressionMultiply, -150, 300)
+    MEL.connect_material_expressions(baked, "", emis, "A")
+    MEL.connect_material_expressions(bl, "", emis, "B")
+    inv = expr(m, unreal.MaterialExpressionOneMinus, -350, 800)
+    MEL.connect_material_expressions(bl, "", inv, "")
+    base = expr(m, unreal.MaterialExpressionMultiply, -150, 0)
+    MEL.connect_material_expressions(albedo, "", base, "A")
+    MEL.connect_material_expressions(inv, "", base, "B")
+
+    if blend == unreal.BlendMode.BLEND_MODULATE:
+        # Jade "sub" (dest - src) approximated as dest * (1 - src * alpha)
+        sa = expr(m, unreal.MaterialExpressionMultiply, -150, -200)
+        MEL.connect_material_expressions(baked, "", sa, "A")
+        MEL.connect_material_expressions(tex, "A", sa, "B")
+        inv2 = expr(m, unreal.MaterialExpressionOneMinus, 50, -200)
+        MEL.connect_material_expressions(sa, "", inv2, "")
+        MEL.connect_material_property(inv2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    elif blend == unreal.BlendMode.BLEND_ADDITIVE:
+        sa = expr(m, unreal.MaterialExpressionMultiply, -150, -200)
+        MEL.connect_material_expressions(emis, "", sa, "A")
+        MEL.connect_material_expressions(tex, "A", sa, "B")
+        MEL.connect_material_property(sa, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    else:
+        MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(emis, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    rough = expr(m, unreal.MaterialExpressionConstant, -150, 600, r=1.0)
+    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    if blend == unreal.BlendMode.BLEND_MASKED:
+        # mask = alpha + 0.5 - AlphaCutoff with clip 0.5: per-instance cutoff (the game's alpha test value)
+        cut = expr(m, unreal.MaterialExpressionScalarParameter, -600, -300, parameter_name="AlphaCutoff", default_value=0.5)
+        sub = expr(m, unreal.MaterialExpressionSubtract, -350, -250)
+        MEL.connect_material_expressions(tex, "A", sub, "A")
+        MEL.connect_material_expressions(cut, "", sub, "B")
+        add = expr(m, unreal.MaterialExpressionAdd, -150, -250)
+        half = expr(m, unreal.MaterialExpressionConstant, -350, -150, r=0.5)
+        MEL.connect_material_expressions(sub, "", add, "A")
+        MEL.connect_material_expressions(half, "", add, "B")
+        MEL.connect_material_property(add, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+        m.set_editor_property("opacity_mask_clip_value", 0.5)
+    elif blend == unreal.BlendMode.BLEND_TRANSLUCENT:
+        MEL.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY)
+    MEL.recompile_material(m)
+    EAS.set_metadata_tag(m, "pop_version", VERSION)
+    EAS.save_loaded_asset(m)
+    return m
+
+
+def masters():
+    return {mode: build_master(name, blend) for mode, (name, blend) in MODES.items()}
+
+
+def make_instance(parent, folder, name, texture, tint, cutoff=None, full_light=False):
+    path = f"{folder}/{name}"
+    if EAS.does_asset_exist(path):
+        mi = unreal.load_asset(path)
+    else:
+        mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, parent)
+    if texture:
+        MEL.set_material_instance_texture_parameter_value(mi, "BaseTexture", texture)
+    if tint:
+        MEL.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint))
+    if cutoff is not None:
+        MEL.set_material_instance_scalar_parameter_value(mi, "AlphaCutoff", cutoff)
+    MEL.set_material_instance_scalar_parameter_value(mi, "FullLight", 1.0 if full_light else 0.0)
+    EAS.save_loaded_asset(mi)
+    return mi
+
+
+def apply_level(gltf, ms):
+    name = os.path.splitext(os.path.basename(gltf))[0]
+    root = f"/Game/Levels/{name}"
+    folder = f"{root}/PopMaterials"
+    g = json.load(open(gltf))
+    images = g.get("images", [])
+    textures = g.get("textures", [])
+    info = {}
+    for mat in g.get("materials", []):
+        pbr = mat.get("pbrMetallicRoughness", {})
+        t = pbr.get("baseColorTexture")
+        ex = mat.get("extras", {})
+        mode = mat.get("alphaMode", "OPAQUE")
+        if mode == "BLEND":
+            mode = BLEND_MASTER.get(ex.get("jade_blend"), "BLEND")
+        info[mat["name"]] = {"key": images[textures[t["index"]]["source"]]["name"] if t else None, "mode": mode,
+                             "cutoff": mat.get("alphaCutoff") if mode == "MASK" else None,
+                             "full": ex.get("jade_colorop") == FULL_LIGHT,
+                             "tint": None if t else pbr.get("baseColorFactor")}
+    cache, stats = {}, {"meshes": 0, "slots": 0, "unmatched": 0, "nanite_off": 0}
+    for path in EAS.list_assets(f"{root}/StaticMeshes", recursive=True, include_folder=False):
+        sm = unreal.load_asset(path)
+        if not isinstance(sm, unreal.StaticMesh):
+            continue
+        stats["meshes"] += 1
+        changed, translucent = False, False
+        for i, sl in enumerate(sm.get_editor_property("static_materials")):
+            src = str(sl.get_editor_property("material_slot_name"))  # Interchange: slot name = glTF material name
+            it = info.get(src)
+            if it is None:
+                stats["unmatched"] += 1
+                continue
+            translucent |= it["mode"] not in ("OPAQUE", "MASK")
+            if src not in cache:
+                texture = unreal.load_asset(f"{root}/Textures/{it['key']}") if it["key"] else None
+                cache[src] = make_instance(ms[it["mode"]], folder, "MI_" + src, texture, it["tint"], it["cutoff"], it["full"])
+            if sl.get_editor_property("material_interface") != cache[src]:
+                sm.set_material(i, cache[src])  # (struct items of static_materials are copies)
+                changed = True
+            stats["slots"] += 1
+        if translucent:
+            ns = sm.get_editor_property("nanite_settings")
+            if ns.get_editor_property("enabled"):
+                ns.set_editor_property("enabled", False)
+                sm.set_editor_property("nanite_settings", ns)
+                stats["nanite_off"] += 1
+                changed = True
+        if changed:
+            EAS.save_loaded_asset(sm)
+    stats["actors"] = clear_overrides(name, root)
+    log(f"{name}: {stats['meshes']} meshes, {stats['slots']} slots -> {len(cache)} instances, "
+        f"{stats['unmatched']} unmatched slots, nanite off on {stats['nanite_off']} translucent meshes, "
+        f"overrides cleared on {stats['actors']} actors")
+    return stats
+
+
+def clear_overrides(name, root):
+    """Interchange also puts its materials on every actor's component as overrides; drop them so the mesh slots apply."""
+    map_path = f"/Game/Maps/{name}"
+    if not EAS.does_asset_exist(map_path):
+        return 0
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    les.load_level(map_path)
+    n = 0
+    for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        for c in a.get_components_by_class(unreal.StaticMeshComponent):
+            if c.get_editor_property("override_materials"):
+                c.set_editor_property("override_materials", [])
+                n += 1
+    if n:
+        les.save_current_level()
+    return n
+
+
+def main(argv):
+    gltfs = [os.path.abspath(a) for a in argv] or [os.path.join(REPO, "extracted/gltf/0101_Entree.gltf")]
+    ms = masters()
+    log("masters ready: " + ", ".join(m.get_name() for m in ms.values()))
+    for gl in gltfs:
+        apply_level(gl, ms)
+
+
+main(sys.argv[1:])
