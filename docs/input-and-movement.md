@@ -100,3 +100,13 @@ work fully without them. Vibration and trigger effects get on/off + strength in 
 - Xbox Accessibility Guideline 107 (Input) — learn.microsoft.com/gaming/accessibility/xbox-accessibility-guidelines/107
 - Game Accessibility Guidelines — gameaccessibilityguidelines.com
 - Epic forums: analog walk/run from stick magnitude (do not normalize; MinAnalogWalkSpeed)
+
+## Implementation (Phase 3.1)
+
+- `unreal/Source/PopUnreal/PopCharacter.*`: movement and camera; `PopMoveMath.h`: radial dead zone, speed curve.
+- `PopControlSettings.*`: per-user settings (GameUserSettings.ini) and key rebinding through
+  `UEnhancedInputUserSettings` (mapping names `<Action>_Pad`, `<Action>_KBM`, `Move_KBM_Up/Down/Left/Right`); layout
+  presets; PS5 / Xbox button labels.
+- `PopControlsMenu.*`: pause menu (Options / Esc), the Controls screen built in C++ (UMG, gamepad navigation).
+- Classic PoP preset: Rewind L1, Roll / wall run R1, Block R2, Center camera L2, Slow motion Circle (the rest as
+  Default). Left-handed: sticks swapped.

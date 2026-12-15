@@ -41,7 +41,7 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 
 | # | Task | Status |
 |---|---|---|
-| 3.1 | Prince character: skeletal mesh, animation set, movement | ⬜ gamepad mandatory, remappable controls, analog stick speed: `docs/input-and-movement.md` |
+| 3.1 | Prince character: skeletal mesh, animation set, movement | ✅ C++ module `unreal/Source/PopUnreal` (symlinked into the UE project): APopCharacter (analog speed from stick deflection, radial dead zones, response curves, stick camera rate), Enhanced Input assets (`tools/ue_input.py`), Controls menu (rebind per device, presets Default / Classic PoP / Left-handed, sliders, inversion, toggle holds, glyph style; saved per user), Prince skeletal mesh + locomotion blend space (`tools/ue_prince.py`), game collision (`tools/ue_collision.py`), PlayerStart (`tools/ue_pilot.py`). Tests: `tools/ue_playtest.sh` (-PopAutoTest: stick 0.3 → 52 cm/s, full → 520 cm/s, jump; -PopMenuTest: presets and rebinding) |
 | 3.2 | Parkour: wall run, climb, ledges, poles (Motion Matching / Mover) | ⬜ |
 | 3.3 | Dagger of Time: rewind | ⬜ |
 | 3.4 | Combat and enemies | ⬜ |
@@ -82,3 +82,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: Phase 1 closed: all items done (1.1–1.15); self-review of the review sheet (levels, characters) passed; `tools/verify.py` green.
 - 2026-12-16: 2.2: per-object vertex colours (RLI) found in the .gao visual (+18 after the GEO key: u32 n + colours; 0x80 = full bright), exported to COLOR_0 (27 267 of 32 443 primitives, was 25 of 487 in 0101_Entree). Material layer flags decoded (Ray1Map MAT_MTT: blend, alpha test + value, colour op) and used for glTF alpha modes instead of guessing from texture alpha (the guard was translucent). UE: masters + instances, `BakedLight` parameter (1 = original baked look, 0 = plain lit for Lumen). Editor scripts log to `scratch/ue/*.out` (Info logs are hidden in commandlets); `ue_import.py` deletes the old level folder first; `-AllowCommandletRendering` is needed to compile materials headless.
 - 2026-12-16: 2.3–2.5: all 337 levels imported, lit and given sound emitters. Fog density constant tuned on screenshots (`FOG_K` = 3: density × span(m)); the bright quad in the 0101_Entree doorway is the game's stacked light-shaft mesh (solalhaburn). `ue_run.sh` force-kills the hung editor.
+- 2026-12-16: 3.1: characters export one skin and one mesh per character (Interchange then builds one skeletal mesh); a part that binds a bone differently (Prince veil) is moved to the shared bind. Legacy gamepad axis dead zones set to 0 (dead zones are radial, in C++). UE project Source/Config/uproject are symlinks to `unreal/` in this repo. In-engine tests replace window screenshots (screencapture sees a black screen on devmac).

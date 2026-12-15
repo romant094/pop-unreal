@@ -22,6 +22,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Copy the per-user Controls settings (UPopControlSettings) into the tuning values below. */
+	void ApplyControlSettings();
+
 	/** Current speed fraction 0..1 of RunSpeed (for animation / debugging). */
 	UFUNCTION(BlueprintPure, Category = "Pop|Movement")
 	float GetSpeedFraction() const;
@@ -57,6 +60,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> LookStickAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> JumpAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> WalkAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> PauseAction;
 
 protected:
 	virtual void BeginPlay() override;
@@ -81,6 +85,9 @@ private:
 	void LookStickCompleted(const FInputActionValue& Value);
 	void WalkStarted(const FInputActionValue& Value);
 	void WalkCompleted(const FInputActionValue& Value);
+	void PausePressed(const FInputActionValue& Value);
+	float BaseYawRate = 200.f, BasePitchRate = 130.f;
+	bool bToggleHolds = false;
 	void LoadDefaultInputAssets();
 	void SetupVisuals();
 

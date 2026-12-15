@@ -14,8 +14,12 @@
 #include "InputMappingContext.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
+#include "PopControlSettings.h"
+#include "PopControlsMenu.h"
 #include "PopMoveMath.h"
+#include "UserSettings/EnhancedInputUserSettings.h"
 #include "UnrealClient.h"
+#include "Containers/Ticker.h"
 
 APopCharacter::APopCharacter()
 {
@@ -68,6 +72,7 @@ void APopCharacter::LoadDefaultInputAssets()
 	Load(LookStickAction, TEXT("/Game/Pop/Input/IA_LookStick.IA_LookStick"));
 	Load(JumpAction, TEXT("/Game/Pop/Input/IA_Jump.IA_Jump"));
 	Load(WalkAction, TEXT("/Game/Pop/Input/IA_Walk.IA_Walk"));
+	Load(PauseAction, TEXT("/Game/Pop/Input/IA_Pause.IA_Pause"));
 }
 
 void APopCharacter::BeginPlay()
@@ -76,7 +81,42 @@ void APopCharacter::BeginPlay()
 	GetCharacterMovement()->MaxWalkSpeed = RunSpeed;
 	GetCharacterMovement()->MinAnalogWalkSpeed = MinAnalogSpeed;
 	SetupVisuals();
+	BaseYawRate = StickYawRate;
+	BasePitchRate = StickPitchRate;
+	ApplyControlSettings();
 	bAutoTest = FParse::Param(FCommandLine::Get(), TEXT("PopAutoTest"));
+	if (FParse::Param(FCommandLine::Get(), TEXT("PopMenuTest")))
+	{
+		// open the Controls menu, switch layout presets, log bindings, screenshot, quit (core ticker runs while paused)
+		TWeakObjectPtr<APopCharacter> Self(this);
+		TSharedRef<float> T = MakeShared<float>(0.f);
+		TSharedRef<int32> Step = MakeShared<int32>(0);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, T, Step](float Dt)
+		{
+			APopCharacter* C = Self.Get();
+			APlayerController* PC = C ? Cast<APlayerController>(C->Controller) : nullptr;
+			if (!PC) return true;
+			*T += Dt;
+			ULocalPlayer* LP = PC->GetLocalPlayer();
+			auto LogKeys = [LP](const TCHAR* When)
+			{
+				UE_LOG(LogTemp, Display, TEXT("PopMenuTest %s: Move_Pad=%s LookStick_Pad=%s Jump_Pad=%s Rewind_Pad=%s Jump_KBM=%s"), When,
+					*PopInputRemap::CurrentKey(LP, "Move_Pad").ToString(), *PopInputRemap::CurrentKey(LP, "LookStick_Pad").ToString(),
+					*PopInputRemap::CurrentKey(LP, "Jump_Pad").ToString(), *PopInputRemap::CurrentKey(LP, "Rewind_Pad").ToString(),
+					*PopInputRemap::CurrentKey(LP, "Jump_KBM").ToString());
+			};
+			FString Dir;
+			if (!FParse::Value(FCommandLine::Get(), TEXT("PopShotDir="), Dir)) Dir = FPaths::ScreenShotDir();
+			if (*Step == 0 && *T > 3.f) { LogKeys(TEXT("start")); UPopControlsMenu::Toggle(PC); ++*Step; }
+			else if (*Step == 1 && *T > 5.f) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(Dir, TEXT("menu_0.png")), true, false); ++*Step; }
+			else if (*Step == 2 && *T > 6.f) { PopInputRemap::ApplyPreset(LP, EPopLayoutPreset::LeftHanded); LogKeys(TEXT("left-handed")); ++*Step; }
+			else if (*Step == 3 && *T > 7.f) { PopInputRemap::ApplyPreset(LP, EPopLayoutPreset::ClassicPoP); LogKeys(TEXT("classic")); ++*Step; }
+			else if (*Step == 4 && *T > 8.f) { PopInputRemap::Rebind(LP, "Jump_KBM", EKeys::J); LogKeys(TEXT("jump->J")); ++*Step; }
+			else if (*Step == 5 && *T > 9.f) { PopInputRemap::ApplyPreset(LP, EPopLayoutPreset::Default); LogKeys(TEXT("default")); ++*Step; }
+			else if (*Step == 6 && *T > 10.f) { UE_LOG(LogTemp, Display, TEXT("PopAutoTest done")); FGenericPlatformMisc::RequestExit(false); return false; }
+			return true;
+		}));
+	}
 	if (APlayerController* PC = Cast<APlayerController>(Controller))
 	{
 		// start behind the character, slightly from above; keep the camera out of straight up/down views
@@ -168,6 +208,11 @@ void APopCharacter::NotifyControllerChanged()
 		{
 			if (GameplayContext)
 			{
+				// player remapping: the context's mappable keys go into the user's key profile (saved per user)
+				if (UEnhancedInputUserSettings* US = Sub->GetUserSettings())
+				{
+					US->RegisterInputMappingContext(GameplayContext);
+				}
 				Sub->AddMappingContext(GameplayContext, 0);
 			}
 		}
@@ -199,6 +244,7 @@ void APopCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 		EIC->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	}
+	if (PauseAction) EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &APopCharacter::PausePressed);
 	if (WalkAction)
 	{
 		EIC->BindAction(WalkAction, ETriggerEvent::Started, this, &APopCharacter::WalkStarted);
@@ -271,12 +317,36 @@ void APopCharacter::LookStickCompleted(const FInputActionValue& Value)
 
 void APopCharacter::WalkStarted(const FInputActionValue& Value)
 {
-	bWalkHeld = true;
+	bWalkHeld = bToggleHolds ? !bWalkHeld : true;
 }
 
 void APopCharacter::WalkCompleted(const FInputActionValue& Value)
 {
-	bWalkHeld = false;
+	if (!bToggleHolds)
+	{
+		bWalkHeld = false;
+	}
+}
+
+void APopCharacter::PausePressed(const FInputActionValue& Value)
+{
+	UPopControlsMenu::Toggle(Cast<APlayerController>(Controller));
+}
+
+void APopCharacter::ApplyControlSettings()
+{
+	const UPopControlSettings* S = UPopControlSettings::Get();
+	MoveDeadZoneInner = S->MoveDeadZoneInner;
+	MoveDeadZoneOuter = S->MoveDeadZoneOuter;
+	MoveResponseExponent = S->MoveResponseExponent;
+	LookDeadZoneInner = S->LookDeadZoneInner;
+	LookExponent = S->LookExponent;
+	StickYawRate = BaseYawRate * S->StickSensitivity;
+	StickPitchRate = BasePitchRate * S->StickSensitivity;
+	MouseSensitivity = S->MouseSensitivity;
+	bInvertX = S->bInvertX;
+	bInvertY = S->bInvertY;
+	bToggleHolds = S->bToggleHolds;
 }
 
 void APopCharacter::Tick(float DeltaSeconds)
