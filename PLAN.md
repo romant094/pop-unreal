@@ -6,7 +6,7 @@ Machines: MacBook M5 Pro 48 GB (main, no installs; tools are stdlib Python 3.9);
 
 Status: ✅ done · 🔶 partial · ⬜ not started
 
-## Phase 1 — Data extraction (no installs)
+## Phase 1 — Data extraction (no installs) — ✅ closed 2026-12-15
 
 | # | Task | Status | Result / notes |
 |---|---|---|---|
@@ -79,3 +79,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: owner: gameplay written anew in UE; gamepad mandatory with in-game remapping and analog speed — best practices in `docs/input-and-movement.md`.
 - 2026-12-15: verification: `tools/verify.py` (all checks green, expected values in `tools/verify_expected.json`) and the review sheet `tools/visual_sheet.py` → `scratch/visual/index.html` (645 items, OK/problem marks, export notes) for the owner.
 - 2026-12-15: characters: rest pose from inverse bind (was the stored skeleton pose); controls doc: PS5 + Xbox layouts, layout presets in settings.
+- 2026-12-15: Phase 1 closed: all items done (1.1–1.15); self-review of the review sheet (levels, characters) passed; `tools/verify.py` green.
