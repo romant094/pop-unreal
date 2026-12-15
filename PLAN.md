@@ -33,9 +33,9 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 | 2.0 | devmac setup: git, git-lfs, Python 3.12, uv, ffmpeg, vgmstream, ImageMagick, Blender 5.3 | ✅ (git remote, cliclick, UE project `~/Documents/projects/PopUnreal`); fans: Macs Fan Control, CPU Core Average 50–80 °C, autostart |
 | 2.1 | Import one level glTF, check scale, axes, materials | ✅ `tools/ue_import.py`: 0101_Entree → 209 meshes, 251 actors, 75 textures; ×100, Z-up OK |
 | 2.2 | Master material: texture × vertex colour, alpha modes | ✅ `tools/ue_materials.py`: masters M_Pop_Opaque / Masked / Translucent / Additive / Subtract, MI per glTF material; vertex colours = per-object RLI (84% of primitives); blend / alpha test / threshold / full light from the Jade material layer; Nanite off on translucent meshes. 0101_Entree: 240 meshes, 497 slots → 79 instances, 0 unmatched |
-| 2.3 | Batch import of all levels (Python in editor or Unreal MCP) | ⬜ |
-| 2.4 | Lighting: Lumen + game fog/sky values | ⬜ |
-| 2.5 | Audio: WAV → Sound Waves, ambient zones | ⬜ |
+| 2.3 | Batch import of all levels (Python in editor or Unreal MCP) | ✅ `tools/ue_batch.sh` / `ue_batch.py`: 337/337 levels, 12 014 static meshes, 0 failures, 0 unmatched material slots; textures shared in /Game/Pop/Textures; Content 1.7 GB |
+| 2.4 | Lighting: Lumen + game fog/sky values | ✅ `tools/ue_lighting.py`: 337 maps; game lights → point/spot/directional (movable, no shadows), ambient → SkyLight, fog → ExponentialHeightFog, manual exposure PPV. Translucent/additive/subtract masters unlit, no specular |
+| 2.5 | Audio: WAV → Sound Waves, ambient zones | ✅ (partial) `tools/ue_audio.py`: 1799 Sound Waves in /Game/Pop/Sound; 386 AmbientSound emitters at sound objects (loops auto-play, others wait for gameplay). Gap: 684 bank events → resource not resolved, so most object sounds are not placed |
 
 ## Phase 3 — Gameplay
 
@@ -81,3 +81,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: characters: rest pose from inverse bind (was the stored skeleton pose); controls doc: PS5 + Xbox layouts, layout presets in settings.
 - 2026-12-15: Phase 1 closed: all items done (1.1–1.15); self-review of the review sheet (levels, characters) passed; `tools/verify.py` green.
 - 2026-12-16: 2.2: per-object vertex colours (RLI) found in the .gao visual (+18 after the GEO key: u32 n + colours; 0x80 = full bright), exported to COLOR_0 (27 267 of 32 443 primitives, was 25 of 487 in 0101_Entree). Material layer flags decoded (Ray1Map MAT_MTT: blend, alpha test + value, colour op) and used for glTF alpha modes instead of guessing from texture alpha (the guard was translucent). UE: masters + instances, `BakedLight` parameter (1 = original baked look, 0 = plain lit for Lumen). Editor scripts log to `scratch/ue/*.out` (Info logs are hidden in commandlets); `ue_import.py` deletes the old level folder first; `-AllowCommandletRendering` is needed to compile materials headless.
+- 2026-12-16: 2.3–2.5: all 337 levels imported, lit and given sound emitters. Fog density constant tuned on screenshots (`FOG_K` = 3: density × span(m)); the bright quad in the 0101_Entree doorway is the game's stacked light-shaft mesh (solalhaburn). `ue_run.sh` force-kills the hung editor.

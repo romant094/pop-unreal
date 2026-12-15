@@ -4,6 +4,7 @@ Masters (created once, /Game/Pop/Materials/; rebuilt when VERSION changes):
   M_Pop_Opaque      Jade blend copy
   M_Pop_Masked      copy + alpha test: mask = alpha + 0.5 - AlphaCutoff (the game's alpha test value), two-sided
   M_Pop_Translucent alpha / premultiplied / dest-alpha blends: opacity = texture alpha, two-sided
+  (translucent, additive and subtract masters are unlit: emissive = baked, BakedLight does not apply)
   M_Pop_Additive    add / glow: emissive * alpha added
   M_Pop_Subtract    sub, approximated with Modulate: dest * (1 - colour * alpha)
   Parameters: BaseTexture, Tint (untextured meshes use grey), VertexColorScale (2.0: Jade vertex colours are
@@ -44,7 +45,7 @@ MODES = {"OPAQUE": ("M_Pop_Opaque", unreal.BlendMode.BLEND_OPAQUE),
 # Jade blend (glTF extras jade_blend) -> master; the rest of the alpha blends are plain translucency
 BLEND_MASTER = {"add": "ADD", "glow": "ADD", "sub": "SUB"}
 FULL_LIGHT = 4  # Jade colour op: ignore vertex lighting
-VERSION = "pop-master-v2"  # bump to rebuild the masters
+VERSION = "pop-master-v4"  # bump to rebuild the masters
 
 
 def log(msg):
@@ -73,8 +74,9 @@ def build_master(name, blend):
         m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("blend_mode", blend)
     m.set_editor_property("two_sided", blend != unreal.BlendMode.BLEND_OPAQUE)
-    if blend == unreal.BlendMode.BLEND_TRANSLUCENT:
-        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    unlit = blend not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)
+    if unlit:  # translucent / additive / modulate: baked look only (cheap, no scene lights or specular on them)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 
     white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
     tex = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 0, parameter_name="BaseTexture", texture=white)
@@ -120,14 +122,18 @@ def build_master(name, blend):
         MEL.connect_material_property(inv2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     elif blend == unreal.BlendMode.BLEND_ADDITIVE:
         sa = expr(m, unreal.MaterialExpressionMultiply, -150, -200)
-        MEL.connect_material_expressions(emis, "", sa, "A")
+        MEL.connect_material_expressions(baked, "", sa, "A")
         MEL.connect_material_expressions(tex, "A", sa, "B")
         MEL.connect_material_property(sa, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    elif unlit:
+        MEL.connect_material_property(baked, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     else:
         MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
         MEL.connect_material_property(emis, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     rough = expr(m, unreal.MaterialExpressionConstant, -150, 600, r=1.0)
     MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    spec = expr(m, unreal.MaterialExpressionConstant, -150, 700, r=0.0)  # the original has no specular
+    MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
     if blend == unreal.BlendMode.BLEND_MASKED:
         # mask = alpha + 0.5 - AlphaCutoff with clip 0.5: per-instance cutoff (the game's alpha test value)
         cut = expr(m, unreal.MaterialExpressionScalarParameter, -600, -300, parameter_name="AlphaCutoff", default_value=0.5)

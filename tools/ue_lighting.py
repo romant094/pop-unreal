@@ -1,0 +1,152 @@
+"""Lights, fog and exposure for imported level maps from extracted/scene/<world>.json (runs inside the editor's Python).
+
+Per map /Game/Maps/<world> (actors tagged "pop_lighting", outliner folder PopLighting; replaced on every run):
+  omni -> PointLight, spot -> SpotLight, direct -> DirectionalLight, ambient -> SkyLight (fixed cubemap, colour from
+  the game), first fog -> ExponentialHeightFog, plus an unbound PostProcessVolume with manual exposure.
+Why: level surfaces already carry the game's baked lighting (vertex colours, materials with BakedLight = 1 render it
+as emissive), so exposure must be fixed (auto exposure blows emissive out). The game's lights matter for dynamic
+objects (characters) and for the Lumen mode (BakedLight = 0). All lights are movable, without shadows (thousands of
+small omni lights in the game; shadows can be enabled per light later).
+Units: Jade metres Z-up -> UE cm: (100x, -100y, 100z). Jade lights shine along the object's -Z axis.
+Intensity (manual exposure, EV 0 -> luminance 1 = white): directional lux = pi * intensity; point/spot candela =
+pi * intensity * max(near, 1 m)^2 (full intensity inside "near", attenuation radius = "far").
+Fog: Jade linear fog start/end -> start distance and a density that reaches ~95% at "end".
+
+Usage (headless, via tools/ue_run.sh): ue_lighting.py [NAME ...]   (default: every map with a scene JSON)
+Summary per map in <repo>/scratch/ue/ue_lighting.out.
+"""
+import glob
+import json
+import math
+import os
+import sys
+
+import unreal
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TAG = "pop_lighting"
+EAS = unreal.EditorAssetLibrary
+FOG_K = float(os.environ.get("POP_FOG_K", "3.0"))  # density * span (m); tuned on 0101_Entree screenshots
+AMBIENT_CUBEMAP = "/Engine/MapTemplates/Sky/SunsetAmbientCubemap"
+
+
+def log(msg):
+    unreal.log_warning("[ue_lighting] " + msg)
+    os.makedirs(os.path.join(REPO, "scratch", "ue"), exist_ok=True)
+    with open(os.path.join(REPO, "scratch", "ue", "ue_lighting.out"), "a") as f:
+        f.write(msg + "\n")
+
+
+def ue_pos(p):
+    return unreal.Vector(p[0] * 100, -p[1] * 100, p[2] * 100)
+
+
+def ue_dir_rot(axis_z):
+    d = unreal.Vector(-axis_z[0], axis_z[1], -axis_z[2])  # -Z in Jade space, then y flipped for UE
+    return unreal.MathLibrary.make_rot_from_x(d)
+
+
+def color(c):
+    return unreal.Color(r=round(c[0] * 255), g=round(c[1] * 255), b=round(c[2] * 255), a=255)
+
+
+def spawn(eas, cls, loc, rot, label):
+    a = eas.spawn_actor_from_class(cls, loc, rot or unreal.Rotator(0, 0, 0))
+    a.set_actor_label(label)
+    a.tags = [TAG]
+    a.set_folder_path("PopLighting")
+    return a
+
+
+def setup_light(comp, l, intensity, unit=None):
+    comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    comp.set_editor_property("light_color", color(l["color"]))
+    if unit is not None:
+        comp.set_editor_property("intensity_units", unit)
+    comp.set_editor_property("intensity", intensity)
+    comp.set_editor_property("cast_shadows", False)
+
+
+def apply_map(name):
+    scene = os.path.join(REPO, "extracted", "scene", name + ".json")
+    map_path = "/Game/Maps/" + name
+    if not (os.path.exists(scene) and EAS.does_asset_exist(map_path)):
+        return None
+    d = json.load(open(scene))
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    les.load_level(map_path)
+    old = [a for a in eas.get_all_level_actors() if TAG in [str(t) for t in a.tags]]
+    if old:
+        eas.destroy_actors(old)
+    n = {"point": 0, "spot": 0, "directional": 0, "sky": 0, "fog": 0}
+    for i, l in enumerate(d["lights"]):
+        label = f"L_{l['name'] or i}"
+        near = max(l["near"], 1.0)
+        if l["type"] == "omni":
+            a = spawn(eas, unreal.PointLight, ue_pos(l["position"]), None, label)
+            c = a.point_light_component
+            setup_light(c, l, math.pi * l["intensity"] * near * near, unreal.LightUnits.CANDELAS)
+            c.set_editor_property("attenuation_radius", max(l["far"], l["near"]) * 100)
+            n["point"] += 1
+        elif l["type"] == "spot":
+            a = spawn(eas, unreal.SpotLight, ue_pos(l["position"]), ue_dir_rot(l["axis_z"]), label)
+            c = a.spot_light_component
+            setup_light(c, l, math.pi * l["intensity"] * near * near, unreal.LightUnits.CANDELAS)
+            c.set_editor_property("attenuation_radius", max(l["far"], l["near"]) * 100)
+            c.set_editor_property("inner_cone_angle", math.degrees(l["spot_inner"]))
+            c.set_editor_property("outer_cone_angle", max(math.degrees(l["spot_outer"]), math.degrees(l["spot_inner"]) + 1))
+            n["spot"] += 1
+        elif l["type"] == "direct":
+            a = spawn(eas, unreal.DirectionalLight, ue_pos(l["position"]), ue_dir_rot(l["axis_z"]), label)
+            setup_light(a.light_component, l, math.pi * l["intensity"])
+            n["directional"] += 1
+        elif l["type"] == "ambient" and not n["sky"]:  # one sky light per map (first ambient)
+            a = spawn(eas, unreal.SkyLight, ue_pos(l["position"]), None, label)
+            c = a.light_component
+            c.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+            c.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+            cube = unreal.load_asset(AMBIENT_CUBEMAP)
+            if cube:
+                c.set_editor_property("cubemap", cube)
+            c.set_editor_property("light_color", color(l["color"]))
+            c.set_editor_property("intensity", l["intensity"])
+            n["sky"] += 1
+    if d["fog"]:
+        f = d["fog"][0]
+        a = spawn(eas, unreal.ExponentialHeightFog, ue_pos(f["position"]), None, "FOG_" + (f["name"] or "0"))
+        c = a.component
+        span = max(f["end"] - f["start"], 1.0)
+        c.set_editor_property("start_distance", f["start"] * 100)
+        c.set_editor_property("fog_density", FOG_K / span)
+        c.set_editor_property("fog_height_falloff", 0.0001)
+        c.set_editor_property("fog_max_opacity", 1.0)
+        c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*f["color"], 1.0))
+        n["fog"] = 1
+    ppv = spawn(eas, unreal.PostProcessVolume, unreal.Vector(0, 0, 0), None, "PP_PopExposure")
+    ppv.set_editor_property("unbound", True)
+    pps = ppv.get_editor_property("settings")
+    for k, v in (("override_auto_exposure_method", True), ("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL),
+                 ("override_auto_exposure_apply_physical_camera_exposure", True),
+                 ("auto_exposure_apply_physical_camera_exposure", False),
+                 ("override_auto_exposure_bias", True), ("auto_exposure_bias", 0.0)):
+        pps.set_editor_property(k, v)
+    ppv.set_editor_property("settings", pps)
+    les.save_current_level()
+    log(f"{name}: " + ", ".join(f"{k} {v}" for k, v in n.items()) + f" (game fogs {len(d['fog'])})")
+    return n
+
+
+def main(argv):
+    names = argv or sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(REPO, "extracted/scene/*.json")))
+    done = 0
+    for nm in names:
+        try:
+            done += apply_map(nm) is not None
+        except Exception as e:  # keep going
+            log(f"{nm}: FAIL {type(e).__name__}: {e}")
+    log(f"total: {done} maps lit")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
