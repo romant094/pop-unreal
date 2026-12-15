@@ -36,6 +36,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop") float Damage = 20.f;
 	UPROPERTY(EditAnywhere, Category = "Pop") float Period = 3.f;
 
+	/** Pole: world segment along the longest horizontal axis of its visual (valid after BeginPlay). */
+	bool GetPoleSegment(FVector& A, FVector& B) const;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -55,4 +58,6 @@ private:
 	bool bUsed = false;
 	bool bArmed = false;   // portals: armed once the player is seen outside (arrival lands inside the return portal)
 	float DoorHeight = 300.f;
+	FVector PoleA = FVector::ZeroVector, PoleB = FVector::ZeroVector;
+	bool bPoleValid = false;
 };

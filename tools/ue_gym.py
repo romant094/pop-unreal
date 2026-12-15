@@ -6,7 +6,7 @@ Layout (UE cm, PlayerStart at origin facing +X):
   block C at x=-1000 (behind), top 230 cm  (ledge in reach of a wall run up -> hang -> climb)
   block D at y=-1500, top 150 cm           (low ledge: grab from a standing jump)
   objects lane y=-400 (start (0,-400) facing +X): crate at x=300 (breakable), pressure plate at x=600 linked to the
-  door at x=900, spikes at (300, -800)
+  door at x=900, spikes at (300, -800); horizontal pole across y=450..950 at x=150, 300 cm high (start (-100,700))
 Simple lights + exposure so screenshots are readable.
 
 Usage (headless, via tools/ue_run.sh): ue_gym.py
@@ -57,6 +57,7 @@ def main():
     gp("GymCrate", K.BREAKABLE, (300, -400, 40), (80, 80, 80))
     gp("GymPlate", K.PLATE, (600, -400, 2), (160, 160, 4), ["GymDoor"], (80, 80, 60))
     gp("GymDoor", K.DOOR, (900, -400, 150), (60, 400, 300))
+    gp("GymPole", K.POLE, (150, 700, 300), (10, 500, 10), (), (20, 250, 20))
     gp("GymSpikes", K.SPIKES, (300, -800, 10), (200, 200, 20), (), (100, 100, 80))
     eas.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 100), unreal.Rotator(0, 0, 0))
     eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(roll=0, pitch=-50, yaw=30))

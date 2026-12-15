@@ -9,7 +9,7 @@
 class APopCharacter;
 class UAnimSequence;
 
-enum class EPopTraversal : uint8 { None, WallRunUp, WallRunSide, LedgeHang, ClimbUp, WallFallBack };
+enum class EPopTraversal : uint8 { None, WallRunUp, WallRunSide, LedgeHang, ClimbUp, WallFallBack, PoleSwing };
 
 struct FPopTraversalTuning
 {
@@ -61,5 +61,8 @@ private:
 	FVector LedgeTop = FVector::ZeroVector;
 	FVector StartLoc = FVector::ZeroVector;
 	FVector ClimbTarget = FVector::ZeroVector;
+	FVector PolePoint = FVector::ZeroVector;
+	FVector PoleAxis = FVector::ZeroVector;
+	bool TryGrabPole();
 	float LedgeCooldown = 0.f;
 };

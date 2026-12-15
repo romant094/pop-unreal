@@ -45,6 +45,15 @@ void APopGameplayObject::BeginPlay()
 	if (Bounds.IsValid)
 	{
 		DoorHeight = FMath::Max(Bounds.GetSize().Z, 150.f);
+		const FVector C = Bounds.GetCenter(), E = Bounds.GetExtent();
+		// a horizontal pole: much longer along X or Y than tall
+		if (Kind == EPopObjectKind::Pole && FMath::Max(E.X, E.Y) > 2.5f * E.Z)
+		{
+			const FVector Axis = E.X >= E.Y ? FVector(E.X, 0.f, 0.f) : FVector(0.f, E.Y, 0.f);
+			PoleA = C - Axis;
+			PoleB = C + Axis;
+			bPoleValid = true;
+		}
 	}
 	// a breakable can be hit by the sword: its volume blocks the sword query channel (Pawn)
 	if (Kind == EPopObjectKind::Breakable)
@@ -187,6 +196,13 @@ void APopGameplayObject::Activate(AActor* By)
 			}
 		}
 	}
+}
+
+bool APopGameplayObject::GetPoleSegment(FVector& A, FVector& B) const
+{
+	A = PoleA;
+	B = PoleB;
+	return bPoleValid;
 }
 
 bool APopGameplayObject::Interact(AActor* By)

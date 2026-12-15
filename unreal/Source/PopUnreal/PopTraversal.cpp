@@ -5,7 +5,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "EngineUtils.h"
 #include "PopCharacter.h"
+#include "PopGameplayObject.h"
 
 namespace
 {
@@ -13,6 +15,7 @@ namespace
 	constexpr int32 ClipWallRunUp = 77, ClipWallFallBack = 78, ClipClimbTop = 83;
 	constexpr int32 ClipWallRunLeft = 93, ClipWallRunRight = 94;
 	constexpr int32 ClipHangShimmyLeft = 117, ClipHangShimmyRight = 118, ClipHang = 107;
+	constexpr int32 ClipPoleSwing = 348; // Prince_Bhv_SwingOnPole 348-350
 }
 
 const TCHAR* FPopTraversal::StateName() const
@@ -24,6 +27,7 @@ const TCHAR* FPopTraversal::StateName() const
 	case EPopTraversal::LedgeHang: return TEXT("LedgeHang");
 	case EPopTraversal::ClimbUp: return TEXT("ClimbUp");
 	case EPopTraversal::WallFallBack: return TEXT("WallFallBack");
+	case EPopTraversal::PoleSwing: return TEXT("PoleSwing");
 	default: return TEXT("None");
 	}
 }
@@ -153,6 +157,11 @@ bool FPopTraversal::OnJump(const FVector2D& Stick)
 		Exit(true);
 		M->Velocity = WallNormal * Tuning.JumpOffSpeed * 0.6f + FVector(0.f, 0.f, 420.f);
 		return true;
+	case EPopTraversal::PoleSwing:
+		// swing off: launch across the pole (the original swings build speed; one strong swing here)
+		Exit(true);
+		M->Velocity = RunDir * 650.f + FVector(0.f, 0.f, 380.f);
+		return true;
 	case EPopTraversal::WallRunSide:
 	case EPopTraversal::WallRunUp:
 		Exit(true);
@@ -164,8 +173,40 @@ bool FPopTraversal::OnJump(const FVector2D& Stick)
 	}
 }
 
+bool FPopTraversal::TryGrabPole()
+{
+	const FVector Hands = Owner->GetActorLocation() + FVector(0.f, 0.f, 95.f);
+	for (TActorIterator<APopGameplayObject> It(Owner->GetWorld()); It; ++It)
+	{
+		FVector A, B;
+		if (It->Kind != EPopObjectKind::Pole || !It->GetPoleSegment(A, B))
+		{
+			continue;
+		}
+		const FVector P = FMath::ClosestPointOnSegment(Hands, A, B);
+		if (FVector::Dist(P, Hands) < 60.f)
+		{
+			PolePoint = P;
+			PoleAxis = (B - A).GetSafeNormal();
+			// face across the pole, keeping the current heading side
+			FVector Across = FVector::CrossProduct(PoleAxis, FVector::UpVector);
+			if (FVector::DotProduct(Across, Owner->GetActorForwardVector()) < 0.f) Across = -Across;
+			RunDir = Across;
+			Owner->SetActorLocationAndRotation(P - FVector(0.f, 0.f, 95.f), Across.Rotation());
+			Enter(EPopTraversal::PoleSwing, ClipPoleSwing, true);
+			return true;
+		}
+	}
+	return false;
+}
+
 bool FPopTraversal::OnDrop()
 {
+	if (State == EPopTraversal::PoleSwing)
+	{
+		Exit(true);
+		return true;
+	}
 	if (State == EPopTraversal::LedgeHang)
 	{
 		Exit(true);
@@ -183,7 +224,11 @@ void FPopTraversal::Tick(float Dt, const FVector2D& Stick, const FVector& StickW
 	{
 	case EPopTraversal::None:
 	{
-		// ledge grab while falling (or at the top of a jump) near a wall
+		// pole grab, then ledge grab while falling (or at the top of a jump) near a wall
+		if (M->IsFalling() && LedgeCooldown <= 0.f && TryGrabPole())
+		{
+			break;
+		}
 		if (M->IsFalling() && LedgeCooldown <= 0.f && M->Velocity.Z < 150.f)
 		{
 			const FVector Fwd = Owner->GetActorForwardVector().GetSafeNormal2D();
@@ -275,6 +320,19 @@ void FPopTraversal::Tick(float Dt, const FVector2D& Stick, const FVector& StickW
 				M->Velocity = Side * FMath::Sign(S) * Tuning.ShimmySpeed;
 				PlayClip(S > 0.f ? ClipHangShimmyRight : ClipHangShimmyLeft, true);
 			}
+		}
+		break;
+	}
+	case EPopTraversal::PoleSwing:
+	{
+		// hang under the pole with a gentle pendulum; the stick turns to face the other side
+		const float Sw = FMath::Sin(Time * 2.5f) * 25.f;
+		Owner->SetActorLocation(PolePoint - FVector(0.f, 0.f, 95.f) + RunDir * Sw);
+		M->Velocity = FVector::ZeroVector;
+		if (FVector::DotProduct(StickWorld, RunDir) < -0.5f)
+		{
+			RunDir = -RunDir;
+			Owner->SetActorRotation(RunDir.Rotation());
 		}
 		break;
 	}

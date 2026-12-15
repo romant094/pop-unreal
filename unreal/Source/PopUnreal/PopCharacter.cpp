@@ -128,6 +128,7 @@ void APopCharacter::BeginPlay()
 		if (ParkourScenario == TEXT("side")) SetActorLocation(FVector(0.f, 1420.f, 92.f));
 		if (ParkourScenario == TEXT("hang")) SetActorLocation(FVector(0.f, -1000.f, 92.f));
 		if (ParkourScenario == TEXT("objects")) SetActorLocation(FVector(100.f, -400.f, 92.f));
+		if (ParkourScenario == TEXT("pole")) SetActorLocation(FVector(-700.f, 700.f, 92.f));
 		FString Tp;
 		if (!bArrived && FParse::Value(FCommandLine::Get(), TEXT("PopTeleport="), Tp, false))
 		{
@@ -216,6 +217,8 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		{9.5f, {-1.f, 0.f}, TEXT("walk")}, {11.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase ProbeTest[] = {{1.5f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.f, 1.f}, TEXT("runjump")}, {5.5f, {0.f, 0.5f}, TEXT("hold")},
 		{5.6f, {0.f, 0.5f}, TEXT("jump")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase PoleTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.f, 1.f}, TEXT("jumpatpole")},
+		{5.5f, {0.f, 0.f}, TEXT("hold")}, {5.6f, {0.f, 1.f}, TEXT("jump")}, {8.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
 		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
@@ -228,6 +231,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			: ParkourScenario == TEXT("combat") ? TArrayView<const FPhase>(CombatTest)
 			: ParkourScenario == TEXT("objects") ? TArrayView<const FPhase>(ObjectsTest)
 			: ParkourScenario == TEXT("probe") ? TArrayView<const FPhase>(ProbeTest)
+			: ParkourScenario == TEXT("pole") ? TArrayView<const FPhase>(PoleTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
@@ -260,6 +264,11 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("drop")) == 0)
 			{
 				RollPressed();
+			}
+			if (bParkourTest && FCString::Strcmp(Cur->Name, TEXT("jumpatpole")) == 0 && !bRunJumpDone && GetActorLocation().X >= -130.f)
+			{
+				bRunJumpDone = true;
+				JumpPressed();
 			}
 			if (bParkourTest && FCString::Strcmp(Cur->Name, TEXT("runjump")) == 0 && Traversal && !Traversal->IsActive() && !bRunJumpDone)
 			{
