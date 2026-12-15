@@ -17,6 +17,7 @@
 #include "PopControlSettings.h"
 #include "PopControlsMenu.h"
 #include "PopMoveMath.h"
+#include "PopRewind.h"
 #include "PopTraversal.h"
 #include "UserSettings/EnhancedInputUserSettings.h"
 #include "UnrealClient.h"
@@ -56,6 +57,8 @@ APopCharacter::APopCharacter()
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 	FollowCamera->FieldOfView = 75.f;
+
+	Rewind = CreateDefaultSubobject<UPopRewindComponent>(TEXT("Rewind"));
 }
 
 void APopCharacter::LoadDefaultInputAssets()
@@ -75,6 +78,7 @@ void APopCharacter::LoadDefaultInputAssets()
 	Load(WalkAction, TEXT("/Game/Pop/Input/IA_Walk.IA_Walk"));
 	Load(PauseAction, TEXT("/Game/Pop/Input/IA_Pause.IA_Pause"));
 	Load(RollAction, TEXT("/Game/Pop/Input/IA_Roll.IA_Roll"));
+	Load(RewindAction, TEXT("/Game/Pop/Input/IA_Rewind.IA_Rewind"));
 }
 
 void APopCharacter::BeginPlay()
@@ -150,6 +154,9 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	static const FPhase Side[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {5.f, {0.f, 1.f}, TEXT("runjump")}, {8.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Hang[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {5.f, {-1.f, 0.f}, TEXT("runjump")}, {6.f, {0.f, 0.f}, TEXT("hold")},
 		{9.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase RewindTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.6f, 0.8f}, TEXT("run")},
+		{5.5f, {0.f, 0.f}, TEXT("rewind")}, {6.f, {0.f, 0.f}, TEXT("release")}, {7.f, {0.f, 0.f}, TEXT("rewind2")},
+		{7.5f, {0.f, 0.f}, TEXT("release")}, {8.f, {0.f, 0.f}, TEXT("rewind3")}, {9.f, {0.f, 0.f}, TEXT("release")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
 		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
@@ -158,7 +165,8 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 	if (bParkourTest)
 	{
 		List = ParkourScenario == TEXT("climb") ? TArrayView<const FPhase>(Climb) : ParkourScenario == TEXT("side") ? TArrayView<const FPhase>(Side)
-			: ParkourScenario == TEXT("hang") ? TArrayView<const FPhase>(Hang) : TArrayView<const FPhase>(WallUp);
+			: ParkourScenario == TEXT("hang") ? TArrayView<const FPhase>(Hang) : ParkourScenario == TEXT("rewind") ? TArrayView<const FPhase>(RewindTest)
+			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
 	for (int32 I = 0; I < List.Num(); ++I)
@@ -170,6 +178,14 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			{
 				LastStick = Cur->Stick;
 				JumpPressed();
+			}
+			if (bParkourTest && I != LastPhase && FString(Cur->Name).StartsWith(TEXT("rewind")))
+			{
+				RewindStarted();
+			}
+			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("release")) == 0)
+			{
+				RewindCompleted();
 			}
 			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("drop")) == 0)
 			{
@@ -288,6 +304,11 @@ void APopCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 		EIC->BindAction(JumpAction, ETriggerEvent::Started, this, &APopCharacter::JumpPressed);
 		EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &APopCharacter::JumpReleased);
 	}
+	if (RewindAction)
+	{
+		EIC->BindAction(RewindAction, ETriggerEvent::Started, this, &APopCharacter::RewindStarted);
+		EIC->BindAction(RewindAction, ETriggerEvent::Completed, this, &APopCharacter::RewindCompleted);
+	}
 	if (RollAction) EIC->BindAction(RollAction, ETriggerEvent::Started, this, &APopCharacter::RollPressed);
 	if (PauseAction) EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &APopCharacter::PausePressed);
 	if (WalkAction)
@@ -337,6 +358,10 @@ void APopCharacter::ApplyMoveInput(FVector2D In)
 	if (Traversal && Traversal->IsActive())
 	{
 		return; // the traversal state reads LastStick / LastStickWorld
+	}
+	if (const UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>(); RS && RS->IsRewinding())
+	{
+		return;
 	}
 	AddMovementInput(Dir, Scale);
 }
@@ -401,6 +426,35 @@ void APopCharacter::RollPressed()
 	}
 }
 
+void APopCharacter::RewindStarted()
+{
+	if (UPopRewindSubsystem* S = GetWorld()->GetSubsystem<UPopRewindSubsystem>())
+	{
+		if (bToggleHolds && S->IsRewinding())
+		{
+			S->StopRewind();
+			return;
+		}
+		if (Traversal && Traversal->IsActive())
+		{
+			return; // keep it simple: no rewind in the middle of a wall move
+		}
+		S->StartRewind();
+	}
+}
+
+void APopCharacter::RewindCompleted()
+{
+	if (bToggleHolds)
+	{
+		return;
+	}
+	if (UPopRewindSubsystem* S = GetWorld()->GetSubsystem<UPopRewindSubsystem>())
+	{
+		S->StopRewind();
+	}
+}
+
 void APopCharacter::RestoreLocomotion()
 {
 	if (LocomotionBlendSpace && GetMesh()->GetSkeletalMeshAsset())
@@ -450,7 +504,8 @@ void APopCharacter::Tick(float DeltaSeconds)
 			Controller->SetControlRotation(CR);
 		}
 	}
-	if (!Traversal || !Traversal->IsActive())
+	const UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>();
+	if ((!Traversal || !Traversal->IsActive()) && !(RS && RS->IsRewinding()))
 	{
 		if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
 		{

@@ -65,6 +65,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> WalkAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> PauseAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> RollAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> RewindAction;
 
 protected:
 	virtual void BeginPlay() override;
@@ -93,6 +94,9 @@ private:
 	void JumpPressed();
 	void JumpReleased();
 	void RollPressed();
+	void RewindStarted();
+	void RewindCompleted();
+	UPROPERTY(VisibleAnywhere, Category = "Pop|Rewind") TObjectPtr<class UPopRewindComponent> Rewind;
 	TSharedPtr<class FPopTraversal> Traversal;
 	FVector2D LastStick = FVector2D::ZeroVector;
 	FVector LastStickWorld = FVector::ZeroVector;
