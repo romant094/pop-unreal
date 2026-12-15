@@ -77,3 +77,4 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-15: video audio languages detected with whisper.cpp large-v3, one track at a time: ru, fr, es, it, de (no English in the Russian build).
 - 2026-12-15: AI dumper: postfix stack machine, relative jumps, && / || from JumpFalse→JumpFalseSP, Ultra = call on object, arity inferred from stack balance; sound keys 0xF0+Dare id found in AI vars → per-object sound map.
 - 2026-12-15: owner: gameplay written anew in UE; gamepad mandatory with in-game remapping and analog speed — best practices in `docs/input-and-movement.md`.
+- 2026-12-15: verification: `tools/verify.py` (all checks green, expected values in `tools/verify_expected.json`) and the review sheet `tools/visual_sheet.py` → `scratch/visual/index.html` (645 items, OK/problem marks, export notes) for the owner.

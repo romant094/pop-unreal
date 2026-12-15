@@ -1,7 +1,7 @@
 """Headless Blender check of glTF characters (run with Blender, not plain Python):
   Blender -b -P tools/blender_check.py -- GLTF_DIR OUT_DIR [RENDER_NAME] [--bone NAME --angle DEG]
 Imports every *.gltf in GLTF_DIR into an empty scene, prints one line per file
-(bones, skinned meshes, vertex groups, weightless vertices) and a total. For RENDER_NAME renders
+(bones, skinned meshes, vertex groups, weightless vertices) and a total. RENDER_NAME = ALL renders every file (rest + one mid frame of its first clip with --anim 1). For RENDER_NAME renders
 OUT_DIR/<name>_rest.png and, with --bone, OUT_DIR/<name>_posed.png (bone rotated around local Z).
 With --anim F1,F2 [--action NAME], also renders that animation (default: first) at those frames.
 """
@@ -43,7 +43,7 @@ files = sorted(glob.glob(os.path.join(gdir, "*.gltf")))
 tot = {"files": 0, "fail": 0, "bones": 0, "meshes": 0, "weightless": 0}
 for f in files:
     name = os.path.splitext(os.path.basename(f))[0]
-    if render_name and name != render_name:
+    if render_name and render_name != "ALL" and name != render_name:
         continue
     clear()
     try:
@@ -84,6 +84,8 @@ for f in files:
             act = acts[0] if acts else bpy.data.actions[0]
             for a in arms:
                 a.animation_data_create(); a.animation_data.action = act
+            if render_name == "ALL":  # one mid frame of the first clip
+                anim_frames = [max(1, int((act.frame_range[0] + act.frame_range[1]) / 2))]
             for fr in anim_frames:
                 sc.frame_set(fr)
                 render(os.path.join(out, f"{name}_anim_{fr:03d}.png"), meshes)
