@@ -9,7 +9,8 @@
    without an extracted WAV are not placed yet (event -> resource resolution is a known gap).
 Jade metres Z-up -> UE cm (100x, -100y, 100z).
 
-Usage (headless, via tools/ue_run.sh): ue_audio.py [--no-import] [WORLD ...]
+Usage (headless, via tools/ue_run.sh): ue_audio.py [--no-import] [--x48] [WORLD ...]
+  --x48: import extracted/sound/wav_48k (tools/upsample_audio.py) over the existing sound waves.
 Summary in <repo>/scratch/ue/ue_audio.out.
 """
 import glob
@@ -34,15 +35,15 @@ def log(msg):
         f.write(msg + "\n")
 
 
-def import_all():
+def import_all(sub="wav", replace=False):
     jobs = []
-    for wav in sorted(glob.glob(os.path.join(SND, "wav", "**", "*.wav"), recursive=True)):
-        rel = os.path.relpath(os.path.dirname(wav), os.path.join(SND, "wav"))
+    for wav in sorted(glob.glob(os.path.join(SND, sub, "**", "*.wav"), recursive=True)):
+        rel = os.path.relpath(os.path.dirname(wav), os.path.join(SND, sub))
         jobs.append((wav, f"{DEST}/{rel}"))
     for wav in sorted(glob.glob(os.path.join(SND, "events", "*", "*.wav"))):
         bank = os.path.basename(os.path.dirname(wav))
         jobs.append((wav, f"{DEST}/Events/{bank}"))
-    todo = [(w, d) for w, d in jobs if not EAS.does_asset_exist(f"{d}/{os.path.splitext(os.path.basename(w))[0]}")]
+    todo = jobs if replace else [(w, d) for w, d in jobs if not EAS.does_asset_exist(f"{d}/{os.path.splitext(os.path.basename(w))[0]}")]
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     done = 0
     for i in range(0, len(todo), 200):
@@ -52,7 +53,7 @@ def import_all():
             t.filename = wav
             t.destination_path = dest
             t.automated = True
-            t.replace_existing = False
+            t.replace_existing = replace
             t.save = True
             tasks.append(t)
         tools.import_asset_tasks(tasks)
@@ -108,7 +109,10 @@ def place(world, index):
 
 def main(argv):
     if "--no-import" not in argv:
-        import_all()
+        if "--x48" in argv:  # Phase 4.1: replace the sound waves with the AudioSR 48 kHz versions (same assets)
+            import_all("wav_48k", replace=True)
+        else:
+            import_all()
     worlds = [a for a in argv if not a.startswith("--")]
     index = json.load(open(os.path.join(SND, "map", "_sounds.json")))
     worlds = worlds or sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(SND, "map", "*.json"))
