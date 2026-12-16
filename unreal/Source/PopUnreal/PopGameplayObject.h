@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor

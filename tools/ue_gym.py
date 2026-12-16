@@ -61,6 +61,8 @@ def main():
     gp("GymDoor", K.DOOR, (900, -400, 150), (60, 400, 300))
     gp("GymPole", K.POLE, (150, 700, 300), (10, 500, 10), (), (20, 250, 20))
     gp("GymBlock", K.PUSH_BLOCK, (300, -1100, 75), (150, 150, 150))
+    gp("GymSandCloud", K.SAND_CLOUD, (-600, -400, 120), (60, 60, 60), (), (100, 100, 100))
+    gp("GymFountain", K.FOUNTAIN, (-600, 100, 60), (120, 120, 120), (), (120, 120, 100))
     gp("GymSpikes", K.SPIKES, (300, -800, 10), (200, 200, 20), (), (100, 100, 80))
 
     def climb(name, kind, a, b, radius, size):

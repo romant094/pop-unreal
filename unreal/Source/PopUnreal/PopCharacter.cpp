@@ -139,6 +139,7 @@ void APopCharacter::BeginPlay()
 		if (ParkourScenario == TEXT("column")) { SetActorLocation(FVector(-600.f, 3200.f, 92.f)); JumpAtX = -260.f; }
 		if (ParkourScenario == TEXT("rope")) { SetActorLocation(FVector(-600.f, 3900.f, 92.f)); JumpAtX = -250.f; }
 		if (ParkourScenario == TEXT("beam")) SetActorLocation(FVector(30.f, 4600.f, 300.f));
+		if (ParkourScenario == TEXT("fountain")) { SetActorLocationAndRotation(FVector(-600.f, -250.f, 92.f), FRotator(0.f, 90.f, 0.f)); Health = 40.f; }
 		if (ParkourScenario == TEXT("push")) SetActorLocationAndRotation(FVector(300.f, -1240.f, 92.f), FRotator(0.f, 90.f, 0.f));
 		FString Tp;
 		if (!bArrived && FParse::Value(FCommandLine::Get(), TEXT("PopTeleport="), Tp, false))
@@ -237,6 +238,8 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		{6.5f, {0.f, 1.f}, TEXT("up")}, {6.9f, {0.f, 0.f}, TEXT("jump")}, {8.5f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase PushTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.2f, {0.f, 0.f}, TEXT("block")}, {4.5f, {0.f, 1.f}, TEXT("push")},
 		{6.f, {0.f, -1.f}, TEXT("pull")}, {6.2f, {0.f, 0.f}, TEXT("unblock")}, {7.5f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase FountainTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.2f, {0.f, 0.f}, TEXT("dagger")}, {3.2f, {0.f, 0.7f}, TEXT("walk")},
+		{3.8f, {0.f, 0.f}, TEXT("dagger")}, {5.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase BeamTest[] = {{1.5f, {0.f, 0.f}, TEXT("idle")}, {6.f, {0.f, 1.f}, TEXT("walk")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
@@ -256,6 +259,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			: ParkourScenario == TEXT("rope") ? TArrayView<const FPhase>(RopeTest)
 			: ParkourScenario == TEXT("beam") ? TArrayView<const FPhase>(BeamTest)
 			: ParkourScenario == TEXT("push") ? TArrayView<const FPhase>(PushTest)
+			: ParkourScenario == TEXT("fountain") ? TArrayView<const FPhase>(FountainTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
@@ -614,6 +618,7 @@ void APopCharacter::DaggerPressed()
 		TArray<FOverlapResult> Near;
 		FCollisionQueryParams Q0(SCENE_QUERY_STAT(PopInteract), false, this);
 		GetWorld()->OverlapMultiByChannel(Near, GetActorLocation(), FQuat::Identity, ECC_WorldDynamic, FCollisionShape::MakeSphere(180.f), Q0);
+		if (bAutoTest) for (const FOverlapResult& H : Near) UE_LOG(LogTemp, Display, TEXT("PopInteract near %s"), H.GetActor() ? *H.GetActor()->GetName() : TEXT("-"));
 		for (const FOverlapResult& H : Near)
 		{
 			if (APopGameplayObject* O = Cast<APopGameplayObject>(H.GetActor()); O && O->Interact(this))

@@ -313,6 +313,31 @@ bool APopGameplayObject::GetPoleSegment(FVector& A, FVector& B) const
 
 bool APopGameplayObject::Interact(AActor* By)
 {
+	if (Kind == EPopObjectKind::Fountain)
+	{
+		// drink: full health (the original fountains also save the game; checkpoints do that here)
+		if (APopCharacter* P = Cast<APopCharacter>(By))
+		{
+			P->Health = P->MaxHealth;
+			PlaySounds();
+			UE_LOG(LogTemp, Display, TEXT("PopObject fountain %s: health restored"), *ObjectName);
+			return true;
+		}
+		return false;
+	}
+	if (Kind == EPopObjectKind::SandCloud && !bUsed)
+	{
+		// absorb the sand cloud: sand tanks refilled, the cloud is gone
+		bUsed = true;
+		if (UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>())
+		{
+			RS->SandTanks = RS->MaxSandTanks;
+		}
+		for (TWeakObjectPtr<AActor>& A : Driven) if (A.IsValid()) A->SetActorHiddenInGame(true);
+		PlaySounds();
+		UE_LOG(LogTemp, Display, TEXT("PopObject sand cloud %s absorbed"), *ObjectName);
+		return true;
+	}
 	if (Kind != EPopObjectKind::Lever || bUsed)
 	{
 		return false;

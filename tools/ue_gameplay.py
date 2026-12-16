@@ -41,6 +41,8 @@ KINDS = [
     (r"Manivelle|Levier|Lever", "LEVER", (80, 80, 100)),
     (r"Grille|PorteDefcon|GrandeDefcon|Porte|Door", "DOOR", (150, 60, 200)),
     (r"Pole\d", "POLE", (60, 60, 60)),
+    (r"[Ff]ontaine|Fountain", "FOUNTAIN", (180, 180, 150)),
+    (r"SandCloud", "SAND_CLOUD", (150, 150, 150)),
     (r"OBJ_Bloc_|PushCaisse|Pushpull_bloc|MirrorPush", "PUSH_BLOCK", (100, 100, 100)),
     (r"BREAK|Break|Baril|baril|_bar@|coffre|support|brasero|Barrel|BANC|Banc", "BREAKABLE", (60, 60, 60)),
 ]
