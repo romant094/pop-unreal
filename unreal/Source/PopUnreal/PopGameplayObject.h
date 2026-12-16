@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud, FallingGround };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor
@@ -41,6 +41,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop") FString Hint;
 	/** Spawner: enemy types (character names, from the spawner's ACT_<type> links), used in turn. */
 	UPROPERTY(EditAnywhere, Category = "Pop") TArray<FString> SpawnTypes;
+	/** Falling ground: seconds of shaking before a touched group falls. */
+	UPROPERTY(EditAnywhere, Category = "Pop") float ShakeTime = 0.8f;
 
 	/** Climbables (Pole bar, Ladder, Column, Rope; tools/climbables.py): world segment, A = bottom / end, B = top /
 	other end (cm). Zero = poles take the longest horizontal axis of their visual. */
@@ -81,6 +83,14 @@ private:
 	float DoorHeight = 300.f;
 	FVector PoleA = FVector::ZeroVector, PoleB = FVector::ZeroVector;
 	FBox BlockBounds = FBox(ForceInit);
+	// falling ground (AI model IO_BreakableGround): pieces = Links, grouped by name (BlocA_00.. = group BlocA); a group
+	// shakes when the Prince stands on one of its pieces, then falls with gravity and disappears
+	struct FFallPiece { TArray<TWeakObjectPtr<AActor>> Actors; TArray<FTransform> Start; TArray<bool> Hidden; FBox Bounds = FBox(ForceInit); FRotator Spin; };
+	struct FFallGroup { TArray<int32> Pieces; int32 State = 0; float T = 0.f; float Drop = 0.f, Vz = 0.f; };
+	TArray<FFallPiece> FallPieces;
+	TArray<FFallGroup> FallGroups;
+	void FallingTick(float Dt);
+	void InitFalling();
 	FVector PushOffset = FVector::ZeroVector;
 	bool bPoleValid = false;
 };

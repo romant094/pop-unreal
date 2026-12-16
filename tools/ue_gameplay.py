@@ -55,8 +55,15 @@ def log(msg):
         f.write(msg + "\n")
 
 
+# users of the AI model IO_BreakableGround (crumbling floors / ledges): their links are the falling pieces
+_DUMP = os.path.join(REPO, "extracted", "ai", "dump", "_index.json")
+BREAK_GROUND = set(json.load(open(_DUMP))["IO_080013e3"]["users"]) if os.path.exists(_DUMP) else set()
+
+
 def classify(o, maps):
     n, m = o["name"], o["model"]
+    if n in BREAK_GROUND:
+        return "FALLING_GROUND", (50, 50, 50), ""
     if m == "Portal":
         mm = re.search(r"Portal_(.+)$", n)
         if mm and mm.group(1) in maps:
@@ -147,12 +154,13 @@ def apply(world, maps):
             for t in types or ["SandMan_01"]:
                 counts["enemy:" + t] = counts.get("enemy:" + t, 0) + 1
         tagged = 0
-        for lb in (o["name"] + "_gao", "COL_" + o["name"], o["name"]):
-            for v in by_label.get(lb, []):
-                t = [str(x) for x in v.tags]
-                if "obj:" + o["name"] not in t:
-                    v.tags = list(v.tags) + ["obj:" + o["name"]]
-                tagged += 1
+        for nm in [o["name"]] + (o["links"] if kind == "FALLING_GROUND" else []):  # falling pieces: tag each link
+            for lb in (nm + "_gao", "COL_" + nm, nm):
+                for v in by_label.get(lb, []):
+                    t = [str(x) for x in v.tags]
+                    if "obj:" + nm not in t:
+                        v.tags = list(v.tags) + ["obj:" + nm]
+                    tagged += 1
         counts[kind] = counts.get(kind, 0) + 1
         counts["tagged_actors"] = counts.get("tagged_actors", 0) + tagged
     climb = os.path.join(REPO, "extracted", "gameplay", world + "_climb.json")

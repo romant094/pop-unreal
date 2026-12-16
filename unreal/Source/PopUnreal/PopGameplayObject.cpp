@@ -41,6 +41,10 @@ void APopGameplayObject::BeginPlay()
 		PoleB = SegB;
 		bPoleValid = true;
 	}
+	if (Kind == EPopObjectKind::FallingGround)
+	{
+		InitFalling();
+	}
 	// ladders / columns are parts of static level geometry: nothing to drive
 	const bool bDrives = Kind != EPopObjectKind::Ladder && Kind != EPopObjectKind::Column;
 	for (TActorIterator<AActor> It(GetWorld()); bDrives && It; ++It)
@@ -111,6 +115,9 @@ void APopGameplayObject::Tick(float Dt)
 	HurtCooldown = FMath::Max(0.f, HurtCooldown - Dt);
 	switch (Kind)
 	{
+	case EPopObjectKind::FallingGround:
+		FallingTick(Dt);
+		break;
 	case EPopObjectKind::Spikes:
 	{
 		// out for 40% of the period, then retracted (60 cm)
@@ -368,4 +375,119 @@ float APopGameplayObject::TakeDamage(float DamageAmount, const FDamageEvent& Eve
 	}
 	Volume->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	return DamageAmount;
+}
+
+void APopGameplayObject::InitFalling()
+{
+	TMap<FString, int32> GroupOf;
+	for (const FString& L : Links)
+	{
+		FFallPiece Piece;
+		const FName Tag(*(TEXT("obj:") + L));
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (*It != this && It->Tags.Contains(Tag))
+			{
+				Piece.Actors.Add(*It);
+				Piece.Start.Add(It->GetActorTransform());
+				Piece.Hidden.Add(It->IsHidden());
+				if (USceneComponent* R = It->GetRootComponent()) R->SetMobility(EComponentMobility::Movable);
+				FVector O, E;
+				It->GetActorBounds(false, O, E);
+				if (!E.IsNearlyZero()) Piece.Bounds += FBox(O - E, O + E);
+			}
+		}
+		if (!Piece.Bounds.IsValid)
+		{
+			continue; // FX generators (GEN_*) and pieces without imported actors
+		}
+		Piece.Spin = FRotator(FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-40.f, 40.f));
+		// group = name without the trailing index (BlocA_03 -> BlocA, Passerelle_05 -> Passerelle)
+		FString Key = L;
+		while (Key.Len() && (FChar::IsDigit(Key[Key.Len() - 1]) || Key[Key.Len() - 1] == TEXT('_'))) Key.LeftChopInline(1);
+		int32& G = GroupOf.FindOrAdd(Key, INDEX_NONE);
+		if (G == INDEX_NONE) { G = FallGroups.AddDefaulted(); }
+		FallGroups[G].Pieces.Add(FallPieces.Add(MoveTemp(Piece)));
+	}
+	UE_LOG(LogTemp, Display, TEXT("PopObject falling ground %s: %d pieces in %d groups"), *ObjectName, FallPieces.Num(), FallGroups.Num());
+}
+
+void APopGameplayObject::FallingTick(float Dt)
+{
+	const APawn* P = UGameplayStatics::GetPlayerPawn(this, 0);
+	// rewind puts the pieces back (the original has a rewind callback, IO_BreakableGround_cb_rewind)
+	if (const UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>(); RS && RS->IsRewinding())
+	{
+		for (FFallGroup& G : FallGroups)
+		{
+			if (G.State == 0) continue;
+			G = FFallGroup{G.Pieces};
+			for (int32 I : G.Pieces)
+				for (int32 K = 0; K < FallPieces[I].Actors.Num(); ++K)
+					if (AActor* Ac = FallPieces[I].Actors[K].Get())
+					{
+						Ac->SetActorTransform(FallPieces[I].Start[K]);
+						Ac->SetActorHiddenInGame(FallPieces[I].Hidden[K]);
+						Ac->SetActorEnableCollision(true);
+					}
+		}
+		return;
+	}
+	for (FFallGroup& G : FallGroups)
+	{
+		G.T += Dt;
+		if (G.State == 0 && P)
+		{
+			// the Prince on (or hanging from) a piece: bounds x1.03 like the original, plus standing height
+			const FVector L = P->GetActorLocation();
+			for (int32 I : G.Pieces)
+			{
+				const FBox& B = FallPieces[I].Bounds;
+				const FBox Zone(B.GetCenter() - B.GetExtent() * 1.03f - FVector(30.f, 30.f, 0.f), B.GetCenter() + B.GetExtent() * 1.03f + FVector(30.f, 30.f, 140.f));
+				if (Zone.IsInside(L))
+				{
+					G.State = 1;
+					G.T = 0.f;
+					UE_LOG(LogTemp, Display, TEXT("PopObject falling ground %s: group shakes"), *ObjectName);
+					break;
+				}
+			}
+		}
+		else if (G.State == 1)
+		{
+			// shake (SPG_SetNoise), then fall
+			const float A = 2.f;
+			for (int32 I : G.Pieces)
+			{
+				FFallPiece& Pc = FallPieces[I];
+				for (int32 K = 0; K < Pc.Actors.Num(); ++K)
+					if (AActor* Ac = Pc.Actors[K].Get())
+						Ac->SetActorLocation(Pc.Start[K].GetLocation() + FVector(FMath::FRandRange(-A, A), FMath::FRandRange(-A, A), FMath::FRandRange(-A, A)));
+			}
+			if (G.T > ShakeTime)
+			{
+				G.State = 2;
+				G.T = 0.f;
+				PlaySounds();
+			}
+		}
+		else if (G.State == 2)
+		{
+			// Verlet fall with gravity, slow tumbling (OBJRotateLocal), gone after 3 s
+			G.Vz += 980.f * Dt;
+			G.Drop += G.Vz * Dt;
+			for (int32 I : G.Pieces)
+			{
+				FFallPiece& Pc = FallPieces[I];
+				for (int32 K = 0; K < Pc.Actors.Num(); ++K)
+					if (AActor* Ac = Pc.Actors[K].Get())
+					{
+						const FTransform& S = Pc.Start[K];
+						Ac->SetActorLocationAndRotation(S.GetLocation() - FVector(0.f, 0.f, G.Drop), (Pc.Spin * G.T).Quaternion() * S.GetRotation());
+						if (G.T > 3.f) { Ac->SetActorHiddenInGame(true); Ac->SetActorEnableCollision(false); }
+					}
+			}
+			if (G.T > 3.f) G.State = 3;
+		}
+	}
 }
