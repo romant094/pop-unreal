@@ -191,9 +191,17 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 			for (int32 I = 0; I < SpawnCount; ++I)
 			{
 				const FVector Off = FRotator(0.f, 360.f * I / FMath::Max(SpawnCount, 1), 0.f).RotateVector(FVector(150.f, 0.f, 0.f));
-				GetWorld()->SpawnActor<APopEnemy>(APopEnemy::StaticClass(), GetActorLocation() + Off + FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator, SP);
+				const FTransform T(FRotator::ZeroRotator, GetActorLocation() + Off + FVector(0.f, 0.f, 100.f));
+				if (APopEnemy* E = GetWorld()->SpawnActorDeferred<APopEnemy>(APopEnemy::StaticClass(), T, nullptr, nullptr, SP.SpawnCollisionHandlingOverride))
+				{
+					if (SpawnTypes.Num())
+					{
+						E->CharacterName = SpawnTypes[I % SpawnTypes.Num()];
+					}
+					E->FinishSpawning(T);
+				}
 			}
-			UE_LOG(LogTemp, Display, TEXT("PopObject spawner %s released %d"), *ObjectName, SpawnCount);
+			UE_LOG(LogTemp, Display, TEXT("PopObject spawner %s released %d (%s)"), *ObjectName, SpawnCount, *FString::Join(SpawnTypes, TEXT(", ")));
 		}
 		break;
 	default:

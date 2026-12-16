@@ -1,4 +1,4 @@
-// Sand creature (Phase 3.4): chase, attack, hurt, knocked down; a downed creature gets up again unless the Prince
+// Sand creatures and guards (Phase 3.4; type = CharacterName, table in PopEnemy.cpp): chase, attack, hurt, knocked down; a downed creature gets up again unless the Prince
 // stabs it with the Dagger (absorbing its sand). Simple state machine, no behaviour tree (few, simple enemies).
 #pragma once
 
@@ -40,6 +40,8 @@ private:
 	void SetState(EPopEnemyState S, int32 Clip = -1, bool bLoop = false);
 	void RestoreLocomotion();
 	class APawn* Target() const;
+	bool AttackSlotFree() const;
+	static constexpr int32 MaxAttackers = 2;
 
 	EPopEnemyState State = EPopEnemyState::Idle;
 	float Health = 60.f;
@@ -47,6 +49,8 @@ private:
 	float StateLength = 0.f;
 	float Cooldown = 0.f;
 	bool bHitDone = false;
+	int32 AttackA = 50, AttackB = 120; // clip numbers (-1: no clip, bite on contact)
+	bool bFlying = false;
 	UPROPERTY() TObjectPtr<class UBlendSpace> Locomotion;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<class UPopRewindComponent> Rewind;
 };

@@ -13,7 +13,7 @@ and tuning (meshes, clips, collision, object placement and links), not the origi
 | Parkour | `PopTraversal.*` | clip numbers from Prince AI behaviours (`ACTActionSet(N)` = `act_N`) and context kits (Column 225–249, Rope 250–275, Ladder 284–321, Beam 323–346, SwingPole 348–364) |
 | Climbables | `PopGameplayObject.*` (Ladder, Column, Rope, Pole with `SegA`/`SegB`) | `extracted/gameplay/<world>_climb.json` (`tools/climbables.py`: collision game material bits, rope objects) |
 | Rewind (Dagger of Time) | `PopRewind.*` | — |
-| Combat, enemies | `PopEnemy.*`, `PopCharacter.cpp` (combat part), `PopAnim.h` | Prince combat clips (AI function 057ccb6e), SandMan clips by root motion |
+| Combat, enemies | `PopEnemy.*` (type table), `PopCharacter.cpp` (combat part), `PopAnim.h` | Prince combat clips (AI function 057ccb6e), enemy clips by root motion, enemy types from spawner links |
 | Level objects | `PopGameplayObject.*` | `extracted/gameplay/<world>.json`: AI model, transform, links (instance vars) |
 | Map changes | `PopGameInstance.h`, portals | portals and their target maps; maps share world coordinates |
 | HUD | `PopHud.*` | — |
@@ -51,5 +51,5 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 - Trap timings and patterns are approximations; scripted events (rampart break, arrows, cannonballs), tutorial
   prompts and cut-scene cameras are not implemented.
 - Slow motion and other dagger powers; sand pickups; push / pull blocks (ActKitPushPull clips exist); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
-- Enemy roster: one sand creature type (SandMan_01); spawners (59, AI model Spawn) release 2 creatures when the player comes within 12 m (count and types are not read from the spawner data yet).
+- Enemies: 14 types from the spawners' `ACT_<character>` links (sand creatures, guards, scarab swarm, flying sand bird), shared kit layout (idle 000, walk 001, run 003, attacks 050 / 120, hit 023, death 007); health / damage are estimates (the original values are in undecoded AI scripts); at most two attack at once (attack tokens). Spawn count = the spawner's spawn points (2–5). Bosses (Vizier, Sand King fight script) and enemy special moves are not ported.
 - Sound events (684 bank events) are not resolved to resources, so most object sounds are missing.

@@ -4,6 +4,7 @@
 #include "Animation/BlendSpace.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/DamageEvents.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "PopAnim.h"
@@ -12,8 +13,29 @@
 
 namespace
 {
-	// SandMan_01 clips (tools/ue_characters.py): attacks 050/120, hit 023, death 007
-	constexpr int32 ClipAttackA = 50, ClipAttackB = 120, ClipHurt = 23, ClipDown = 7;
+	// Shared kit layout of the sand creatures and guards (tools/ue_characters.py): attacks 050/120, hit 023, death 007
+	constexpr int32 ClipHurt = 23, ClipDown = 7;
+
+	// Enemy types released by the level spawners (links ACT_<type>). Speeds from the clips' root motion; health and
+	// damage scale with the creature's size / rank; damage tuned so two attackers (attack tokens) take ~10 s to
+	// kill a Prince who does not defend (the original values live in AI scripts not decoded yet).
+	struct FPopEnemyType { const TCHAR* Name; float Health, Damage, Speed; int32 AttackA, AttackB; float Radius, Half; bool bFlying; };
+	const FPopEnemyType EnemyTypes[] = {
+		{TEXT("SandMan_01"), 60.f, 8.f, 188.f, 50, 120, 38.f, 92.f, false},
+		{TEXT("SandMan_02"), 60.f, 8.f, 188.f, 50, 120, 38.f, 92.f, false},
+		{TEXT("SandMan_03"), 60.f, 8.f, 188.f, 50, 120, 38.f, 92.f, false},
+		{TEXT("SandWarrior_01"), 90.f, 11.f, 216.f, 120, 120, 40.f, 95.f, false},
+		{TEXT("SandGuard_02"), 90.f, 11.f, 216.f, 120, 120, 40.f, 95.f, false},
+		{TEXT("SandForgeron_01"), 100.f, 12.f, 216.f, 120, 120, 42.f, 95.f, false},
+		{TEXT("SandCourtesan_01"), 50.f, 7.f, 183.f, 120, 120, 36.f, 90.f, false},
+		{TEXT("SandEunuch_01"), 80.f, 10.f, 219.f, 120, 120, 42.f, 95.f, false},
+		{TEXT("SandHero_01"), 150.f, 14.f, 217.f, 120, 120, 42.f, 98.f, false},
+		{TEXT("SandKing"), 200.f, 18.f, 217.f, 120, 120, 45.f, 100.f, false},
+		{TEXT("IndianMan_01"), 50.f, 7.f, 300.f, 120, 120, 36.f, 90.f, false},
+		{TEXT("IndianGuard_01"), 70.f, 9.f, 300.f, 120, 120, 38.f, 92.f, false},
+		{TEXT("SandScarabe"), 10.f, 3.f, 96.f, -1, -1, 20.f, 20.f, false},   // swarm: bites on contact
+		{TEXT("SandBird_01"), 30.f, 6.f, 200.f, 1, 1, 30.f, 40.f, true},     // flies, dives at the Prince
+	};
 }
 
 APopEnemy::APopEnemy()
@@ -31,9 +53,37 @@ APopEnemy::APopEnemy()
 void APopEnemy::BeginPlay()
 {
 	Super::BeginPlay();
+	FString Base = FString::Printf(TEXT("/Game/Pop/Characters/%s/"), *CharacterName);
+	USkeletalMesh* SK = LoadObject<USkeletalMesh>(nullptr, *(Base + TEXT("SK_") + CharacterName + TEXT(".SK_") + CharacterName), nullptr, LOAD_Quiet | LOAD_NoWarn);
+	if (!SK)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PopEnemy type %s not imported, using SandMan_01"), *CharacterName);
+		CharacterName = TEXT("SandMan_01");
+		Base = TEXT("/Game/Pop/Characters/SandMan_01/");
+		SK = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Pop/Characters/SandMan_01/SK_SandMan_01.SK_SandMan_01"));
+	}
+	for (const FPopEnemyType& T : EnemyTypes)
+	{
+		if (CharacterName == T.Name)
+		{
+			MaxHealth = T.Health;
+			AttackDamage = T.Damage;
+			AttackA = T.AttackA;
+			AttackB = T.AttackB;
+			bFlying = T.bFlying;
+			GetCharacterMovement()->MaxWalkSpeed = T.Speed;
+			GetCharacterMovement()->MaxFlySpeed = T.Speed;
+			GetCapsuleComponent()->SetCapsuleSize(T.Radius, T.Half);
+			AttackRange = FMath::Max(120.f, T.Radius * 2.f + 90.f);
+			break;
+		}
+	}
+	if (bFlying)
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+	}
 	Health = MaxHealth;
-	const FString Base = FString::Printf(TEXT("/Game/Pop/Characters/%s/"), *CharacterName);
-	if (USkeletalMesh* SK = LoadObject<USkeletalMesh>(nullptr, *(Base + TEXT("SK_") + CharacterName + TEXT(".SK_") + CharacterName)))
+	if (SK)
 	{
 		GetMesh()->SetSkeletalMeshAsset(SK);
 		GetMesh()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, -90.f, 0.f));
@@ -117,6 +167,16 @@ bool APopEnemy::Absorb()
 	return true;
 }
 
+bool APopEnemy::AttackSlotFree() const
+{
+	int32 Attacking = 0;
+	for (TActorIterator<APopEnemy> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && It->State == EPopEnemyState::Attack) ++Attacking;
+	}
+	return Attacking < MaxAttackers;
+}
+
 void APopEnemy::Tick(float Dt)
 {
 	Super::Tick(Dt);
@@ -135,13 +195,26 @@ void APopEnemy::Tick(float Dt)
 		break;
 	case EPopEnemyState::Chase:
 		if (Dist > SightRange * 1.3f) { SetState(EPopEnemyState::Idle); break; }
+		if (Dist < AttackRange && Cooldown <= 0.f && !AttackSlotFree())
+		{
+			// attack tokens: the others wait their turn at a distance, as in the original fights
+			const FVector Away = (GetActorLocation() - T->GetActorLocation()).GetSafeNormal2D();
+			if (Dist < AttackRange * 1.6f) AddMovementInput(Away, 0.4f);
+			break;
+		}
 		if (Dist < AttackRange && Cooldown <= 0.f)
 		{
 			SetActorRotation((T->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
-			SetState(EPopEnemyState::Attack, FMath::RandBool() ? ClipAttackA : ClipAttackB);
+			SetState(EPopEnemyState::Attack, FMath::RandBool() ? AttackA : AttackB);
 			break;
 		}
-		if (Dist > AttackRange * 0.8f)
+		if (bFlying)
+		{
+			// hover 1.5 m above the Prince's head height, come down to strike
+			const FVector Goal = T->GetActorLocation() + FVector(0.f, 0.f, Dist > AttackRange * 1.5f ? 150.f : 20.f);
+			AddMovementInput((Goal - GetActorLocation()).GetSafeNormal(), 1.f);
+		}
+		else if (Dist > AttackRange * 0.8f)
 		{
 			AddMovementInput((T->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), 1.f);
 		}

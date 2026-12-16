@@ -37,6 +37,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop") float Period = 3.f;
 	/** Spawner: sand creatures released when the player comes within Extent. */
 	UPROPERTY(EditAnywhere, Category = "Pop") int32 SpawnCount = 2;
+	/** Spawner: enemy types (character names, from the spawner's ACT_<type> links), used in turn. */
+	UPROPERTY(EditAnywhere, Category = "Pop") TArray<FString> SpawnTypes;
 
 	/** Climbables (Pole bar, Ladder, Column, Rope; tools/climbables.py): world segment, A = bottom / end, B = top /
 	other end (cm). Zero = poles take the longest horizontal axis of their visual. */
