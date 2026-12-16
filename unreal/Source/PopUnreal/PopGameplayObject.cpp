@@ -27,6 +27,7 @@ void APopGameplayObject::BeginPlay()
 {
 	Super::BeginPlay();
 	Volume->SetBoxExtent(Extent);
+	Time = Phase; // traps of a row start out of step (start delay from the trap's AI variables)
 	if (Kind == EPopObjectKind::Ladder || Kind == EPopObjectKind::Column || Kind == EPopObjectKind::Rope)
 	{
 		Volume->SetCollisionEnabled(ECollisionEnabled::NoCollision); // found by the traversal code, no trigger

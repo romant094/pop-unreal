@@ -51,7 +51,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 
 ## Known gaps
 
-- Trap timings and patterns are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
+- Trap timings: cycle time and start delay read from each trap's AI instance variables (`tools/trap_timings.py`, interpretation by trap type: last float = cycle, per-trap extra float = delay); motion patterns themselves are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
   cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI
   scripts); topics for moves the port lacks (vaulting over enemies, freeze) show no hint.
 - Slow motion and other dagger powers; saving at fountains; mirror light-beam puzzles (the mirrors can be pushed, beams are not simulated); ropes swing without rope physics (the mesh rotates rigidly about its anchor).

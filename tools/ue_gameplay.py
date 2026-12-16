@@ -55,6 +55,10 @@ def log(msg):
         f.write(msg + "\n")
 
 
+# trap cycle time / start delay from the traps' AI instance variables (tools/trap_timings.py)
+_TT = os.path.join(REPO, "extracted", "gameplay", "_trap_timings.json")
+TIMINGS = json.load(open(_TT)) if os.path.exists(_TT) else {}
+
 # users of the AI model IO_BreakableGround (crumbling floors / ledges): their links are the falling pieces
 _DUMP = os.path.join(REPO, "extracted", "ai", "dump", "_index.json")
 BREAK_GROUND = set(json.load(open(_DUMP))["IO_080013e3"]["users"]) if os.path.exists(_DUMP) else set()
@@ -137,6 +141,12 @@ def apply(world, maps):
         a.set_editor_property("object_name", o["name"])
         a.set_editor_property("links", o["links"])
         a.set_editor_property("extent", unreal.Vector(*ext))
+        tt = TIMINGS.get(o["name"])
+        if tt and kind in ("SPIKES", "BLADE", "SAW"):
+            if tt["period"]:
+                a.set_editor_property("period", tt["period"])
+            a.set_editor_property("phase", tt["phase"])
+            counts["timed"] = counts.get("timed", 0) + 1
         if kind == "TUTORIAL":
             a.set_editor_property("hint", target)
         else:

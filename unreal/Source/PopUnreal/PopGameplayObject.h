@@ -35,6 +35,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop") FString TargetMap;
 	UPROPERTY(EditAnywhere, Category = "Pop") float Damage = 20.f;
 	UPROPERTY(EditAnywhere, Category = "Pop") float Period = 3.f;
+	/** Traps: start delay in seconds (puts the traps of a row out of step; tools/trap_timings.py). */
+	UPROPERTY(EditAnywhere, Category = "Pop") float Phase = 0.f;
 	/** Spawner: sand creatures released when the player comes within Extent. */
 	UPROPERTY(EditAnywhere, Category = "Pop") int32 SpawnCount = 2;
 	/** Tutorial: topic (object name after TUT_), see PopTutorial.h. */
