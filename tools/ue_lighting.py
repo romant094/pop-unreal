@@ -33,6 +33,7 @@ AMBIENT_CUBE_RADIANCE = 0.773
 # Jade light convention: colour 0.5 = full white (vertex colours / lights are doubled, 0x80 = 1.0)
 JADE_LIGHT_SCALE = 2.0
 EXPOSURE_BIAS = float(os.environ.get("POP_EV_BIAS", "-0.5"))  # hybrid baked + Lumen is brighter than baked alone
+WARM = float(os.environ.get("POP_WARM", "0.75"))  # owner: warm palette, no blue sky / fog cast
 VOLFOG_K = float(os.environ.get("POP_VOLFOG_K", "0.6"))  # volumetric fog extinction scale
 
 
@@ -54,6 +55,14 @@ def ue_dir_rot(axis_z):
 
 def color(c):
     return unreal.Color(r=round(c[0] * 255), g=round(c[1] * 255), b=round(c[2] * 255), a=255)
+
+
+def warm(c, k=None):
+    """Owner's warm grade: blend a game colour toward warm sand of the same brightness (k = WARM)."""
+    k = WARM if k is None else k
+    y = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+    sand = (y * 1.12, y * 0.98, y * 0.80)
+    return [min(1.0, (1 - k) * a + k * b) for a, b in zip(c[:3], sand)]
 
 
 def spawn(eas, cls, loc, rot, label):
@@ -127,7 +136,7 @@ def apply_map(name):
             cube = unreal.load_asset(AMBIENT_CUBEMAP)
             if cube:
                 c.set_editor_property("cubemap", cube)
-            c.set_editor_property("light_color", color(l["color"]))
+            c.set_editor_property("light_color", color(warm(l["color"])))
             c.set_editor_property("intensity", JADE_LIGHT_SCALE * l["intensity"] / AMBIENT_CUBE_RADIANCE)
             n["sky"] += 1
     fogs = [f for f in d["fog"] if f["name"].startswith(name)] or d["fog"]  # the map's own fog, not a neighbour's
@@ -140,11 +149,12 @@ def apply_map(name):
         c.set_editor_property("fog_density", FOG_K / span)
         c.set_editor_property("fog_height_falloff", 0.0001)
         c.set_editor_property("fog_max_opacity", 1.0)
-        c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*f["color"], 1.0))
+        fc = warm(f["color"], min(1.0, WARM * 1.4))  # warm sandy haze
+        c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*fc, 1.0))
         # volumetric fog from the same game fog (colour as albedo, a fraction of the density): light shafts of the
         # game's lights through it; the distance part stays the exponential fog above
         c.set_editor_property("enable_volumetric_fog", True)
-        c.set_editor_property("volumetric_fog_albedo", unreal.Color(*[int(255 * min(1.0, x)) for x in f["color"]], 255))
+        c.set_editor_property("volumetric_fog_albedo", unreal.Color(*[int(255 * min(1.0, x)) for x in fc], 255))
         c.set_editor_property("volumetric_fog_extinction_scale", VOLFOG_K)
         c.set_editor_property("volumetric_fog_scattering_distribution", 0.4)
         c.set_editor_property("volumetric_fog_distance", min(f["end"] * 100, 6000.0))
@@ -166,7 +176,13 @@ def apply_map(name):
                  ("override_reflection_method", True), ("reflection_method", unreal.ReflectionMethod.LUMEN),
                  ("override_lumen_final_gather_quality", True), ("lumen_final_gather_quality", 1.5),
                  ("override_film_toe", True), ("film_toe", 0.55),
-                 ("override_vignette_intensity", True), ("vignette_intensity", 0.25)):
+                 ("override_vignette_intensity", True), ("vignette_intensity", 0.25),
+                 # warm grade: white balance warmer than D65, shadows lifted to neutral-warm, slight warm gain
+                 ("override_white_temp", True), ("white_temp", 6500 + 1400 * WARM),
+                 ("override_white_tint", True), ("white_tint", 0.02),
+                 ("override_color_gain_shadows", True), ("color_gain_shadows", unreal.Vector4(1.04, 1.0, 0.93, 1.0)),
+                 ("override_color_gain_midtones", True), ("color_gain_midtones", unreal.Vector4(1.03, 1.0, 0.96, 1.0)),
+                 ("override_color_saturation", True), ("color_saturation", unreal.Vector4(1.0, 1.0, 1.0, 1.05))):
         pps.set_editor_property(k, v)
     ppv.set_editor_property("settings", pps)
     les.save_current_level()
