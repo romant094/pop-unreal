@@ -3,7 +3,8 @@
 
 Bank layout (.sb0, PoP SoT PC; see sound.py / sound_events.py): section1 = events (0x64 bytes: +0 id, +4 type,
 +8 index of a section2 resource), section2 = resources (0x80 bytes: +0 id, +4 type), then sectionX (tables).
-  event types 1, 2, 5, 8, 10, 11 point at a resource; type 4 (and some type 2) have no resource (control events).
+  event types 1, 2, 5, 8, 10 point at a resource; type 4 (control) and type 11 (reference into another bank by name,
+  +0x2c) do not.
   resource 1 = audio (sound.py WAV), 5/11/12 = sequence (sound_events.py: assembled WAV, or its single member),
   6/13 = layer (assembled WAV), 10 = random: +0x0c sectionX offset of the table, +0x18 count, entries 0x0c bytes
   (u32 section2 index, u32 weight 0x5555 ~ 1/3, u32 0) -> one of the members plays.
@@ -34,7 +35,9 @@ def parse_bank(d):
     events = {}
     for i in range(n1):
         eid, typ, ix = struct.unpack_from("<III", d, 0x1c + i * 0x64)
-        events[eid] = res[ix][0] if ix < n2 else None
+        # type 11 refers to another bank by name (+0x2c, e.g. a voice bank chosen per level) and type 4 is a control
+        # event: neither points at a resource of this bank
+        events[eid] = res[ix][0] if ix < n2 and typ not in (4, 11) else None
     rand = {}
     for i, (rid, t) in enumerate(res):
         if t in RANDOM:
