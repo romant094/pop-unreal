@@ -16,6 +16,10 @@ namespace
 	constexpr int32 ClipWallRunLeft = 93, ClipWallRunRight = 94;
 	constexpr int32 ClipHangShimmyLeft = 117, ClipHangShimmyRight = 118, ClipHang = 107;
 	constexpr int32 ClipPoleSwing = 348; // Prince_Bhv_SwingOnPole 348-350
+	// context kits: 10 * clip + part + 1 selects a part of a split clip (act_NNN_P)
+	constexpr int32 ClipLadderIdle = 284, ClipLadderUp = 286, ClipLadderDown = 303, ClipLadderOut = 292;
+	constexpr int32 ClipColumnIdle = 228, ClipColumnUp = 236, ClipColumnSlide = 2320 + 1, ClipColumnLeft = 229, ClipColumnRight = 230, ClipColumnGrab = 225;
+	constexpr int32 ClipRopeIdle = 252, ClipRopeUp = 256, ClipRopeSlide = 2570 + 2, ClipRopeGrab = 250;
 }
 
 const TCHAR* FPopTraversal::StateName() const
@@ -28,23 +32,44 @@ const TCHAR* FPopTraversal::StateName() const
 	case EPopTraversal::ClimbUp: return TEXT("ClimbUp");
 	case EPopTraversal::WallFallBack: return TEXT("WallFallBack");
 	case EPopTraversal::PoleSwing: return TEXT("PoleSwing");
+	case EPopTraversal::Ladder: return TEXT("Ladder");
+	case EPopTraversal::Column: return TEXT("Column");
+	case EPopTraversal::Rope: return TEXT("Rope");
 	default: return TEXT("None");
 	}
 }
 
 void FPopTraversal::PlayClip(int32 Clip, bool bLoop)
 {
-	const FString Path = FString::Printf(TEXT("/Game/Pop/Characters/Prince/SkeletalMeshes/Princeact_%03d.Princeact_%03d"), Clip, Clip);
-	UAnimSequence* Seq = LoadObject<UAnimSequence>(nullptr, *Path);
+	CurClip = Clip;
+	FString Name;
+	if (Clip >= 1000)
+	{
+		Name = FString::Printf(TEXT("Princeact_%03d_%d"), (Clip - 1) / 10, (Clip - 1) % 10); // part of a split clip
+	}
+	else
+	{
+		Name = FString::Printf(TEXT("Princeact_%03d"), Clip);
+	}
+	const FString Dir = TEXT("/Game/Pop/Characters/Prince/SkeletalMeshes/");
+	UAnimSequence* Seq = LoadObject<UAnimSequence>(nullptr, *(Dir + Name + TEXT(".") + Name), nullptr, LOAD_Quiet | LOAD_NoWarn);
 	if (!Seq)
 	{
 		// clips split in parts are named act_NNN_0, act_NNN_1 ...
-		const FString P0 = FString::Printf(TEXT("/Game/Pop/Characters/Prince/SkeletalMeshes/Princeact_%03d_0.Princeact_%03d_0"), Clip, Clip);
-		Seq = LoadObject<UAnimSequence>(nullptr, *P0);
+		Name += TEXT("_0");
+		Seq = LoadObject<UAnimSequence>(nullptr, *(Dir + Name + TEXT(".") + Name), nullptr, LOAD_Quiet | LOAD_NoWarn);
 	}
 	if (Seq)
 	{
 		Owner->GetMesh()->PlayAnimation(Seq, bLoop);
+	}
+}
+
+void FPopTraversal::SetLoop(int32 Clip)
+{
+	if (Clip != CurClip)
+	{
+		PlayClip(Clip, true);
 	}
 }
 
@@ -87,13 +112,15 @@ void FPopTraversal::Enter(EPopTraversal S, int32 Clip, bool bLoop)
 {
 	State = S;
 	Time = 0.f;
+	bOnBeam = false;
+	BeamTime = 0.f;
 	StartLoc = Owner->GetActorLocation();
 	UCharacterMovementComponent* M = Owner->GetCharacterMovement();
 	M->SetMovementMode(MOVE_Flying);
 	M->Velocity = FVector::ZeroVector;
 	M->bOrientRotationToMovement = false;
 	PlayClip(Clip, bLoop);
-	UE_LOG(LogTemp, Display, TEXT("PopTraversal -> %s (act_%03d)"), StateName(), Clip);
+	UE_LOG(LogTemp, Display, TEXT("PopTraversal -> %s (act_%03d)"), StateName(), Clip >= 1000 ? (Clip - 1) / 10 : Clip);
 }
 
 void FPopTraversal::Exit(bool bFall)
@@ -104,7 +131,16 @@ void FPopTraversal::Exit(bool bFall)
 	M->bOrientRotationToMovement = true;
 	M->SetMovementMode(bFall ? MOVE_Falling : MOVE_Walking);
 	Owner->RestoreLocomotion();
+	CurClip = -1;
 	LedgeCooldown = 0.35f;
+	if (APopGameplayObject* O = ClimbObj.Get())
+	{
+		O->SetPivotRotation(ClimbB, FQuat::Identity); // the rope swings back to rest (no rope physics)
+		LastClimbObj = O;
+		ReGrabTime = 1.2f; // not the same object again right after letting go
+	}
+	ClimbObj.Reset();
+	RopeAngle = RopeVel = 0.f;
 }
 
 bool FPopTraversal::OnJump(const FVector2D& Stick)
@@ -120,6 +156,10 @@ bool FPopTraversal::OnJump(const FVector2D& Stick)
 		}
 		const FVector Fwd = Owner->GetVelocity().GetSafeNormal2D();
 		FHitResult Hit;
+		if (NearClimbable(Owner->GetActorLocation() + Fwd * Tuning.WallCheckDistance, 120.f))
+		{
+			return false; // plain jump: the column / rope / ladder ahead is grabbed in the air
+		}
 		if (TraceWall(Fwd, Tuning.WallCheckDistance, Hit) && FVector::DotProduct(-Hit.ImpactNormal.GetSafeNormal2D(), Fwd) > 0.75f)
 		{
 			WallNormal = Hit.ImpactNormal.GetSafeNormal2D();
@@ -162,6 +202,40 @@ bool FPopTraversal::OnJump(const FVector2D& Stick)
 		Exit(true);
 		M->Velocity = RunDir * 650.f + FVector(0.f, 0.f, 380.f);
 		return true;
+	case EPopTraversal::Ladder:
+		// jump off backwards
+		Exit(true);
+		M->Velocity = -FaceDir * 420.f + FVector(0.f, 0.f, 420.f);
+		Owner->SetActorRotation((-FaceDir).Rotation());
+		LedgeCooldown = 0.6f;
+		return true;
+	case EPopTraversal::Column:
+	{
+		// jump off away from the column, or where the stick points (act_244-247)
+		FVector Dir = -FaceDir;
+		if (Stick.Size() > 0.3f && Owner->Controller)
+		{
+			const FRotator Yaw(0.f, Owner->Controller->GetControlRotation().Yaw, 0.f);
+			const FVector W = (FRotationMatrix(Yaw).GetUnitAxis(EAxis::X) * Stick.Y + FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * Stick.X).GetSafeNormal2D();
+			if (FVector::DotProduct(W, FaceDir) < 0.3f) Dir = W; // not into the column
+		}
+		Exit(true);
+		M->Velocity = Dir * 520.f + FVector(0.f, 0.f, 430.f);
+		Owner->SetActorRotation(Dir.Rotation());
+		LedgeCooldown = 0.6f;
+		return true;
+	}
+	case EPopTraversal::Rope:
+	{
+		// let go with the swing's speed plus a push forward
+		const float L = FMath::Max(ClimbB.Z - (ClimbZ + 70.f), 100.f);
+		const FVector Tangent = FaceDir * FMath::Cos(RopeAngle) + FVector(0.f, 0.f, FMath::Sin(RopeAngle));
+		Exit(true);
+		M->Velocity = Tangent * RopeVel * L + FaceDir * 380.f + FVector(0.f, 0.f, 360.f);
+		Owner->SetActorRotation(FaceDir.Rotation());
+		LedgeCooldown = 0.6f;
+		return true;
+	}
 	case EPopTraversal::WallRunSide:
 	case EPopTraversal::WallRunUp:
 		Exit(true);
@@ -207,9 +281,10 @@ bool FPopTraversal::OnDrop()
 		Exit(true);
 		return true;
 	}
-	if (State == EPopTraversal::LedgeHang)
+	if (State == EPopTraversal::LedgeHang || State == EPopTraversal::Ladder || State == EPopTraversal::Column || State == EPopTraversal::Rope)
 	{
 		Exit(true);
+		LedgeCooldown = 0.6f;
 		return true;
 	}
 	return false;
@@ -219,6 +294,7 @@ void FPopTraversal::Tick(float Dt, const FVector2D& Stick, const FVector& StickW
 {
 	UCharacterMovementComponent* M = Owner->GetCharacterMovement();
 	LedgeCooldown = FMath::Max(0.f, LedgeCooldown - Dt);
+	ReGrabTime = FMath::Max(0.f, ReGrabTime - Dt);
 	Time += Dt;
 	switch (State)
 	{
@@ -229,6 +305,13 @@ void FPopTraversal::Tick(float Dt, const FVector2D& Stick, const FVector& StickW
 		{
 			break;
 		}
+		// recent horizontal air speed (a rope turns it into swing even if something stopped the capsule first)
+		AirSpeed = M->IsFalling() ? FMath::Max(M->Velocity.Size2D(), AirSpeed * FMath::Exp(-3.f * Dt)) : 0.f;
+		if (LedgeCooldown <= 0.f && TryGrabClimbable(StickWorld))
+		{
+			break;
+		}
+		BeamTick(Dt);
 		if (M->IsFalling() && LedgeCooldown <= 0.f && M->Velocity.Z < 150.f)
 		{
 			const FVector Fwd = Owner->GetActorForwardVector().GetSafeNormal2D();
@@ -336,6 +419,11 @@ void FPopTraversal::Tick(float Dt, const FVector2D& Stick, const FVector& StickW
 		}
 		break;
 	}
+	case EPopTraversal::Ladder:
+	case EPopTraversal::Column:
+	case EPopTraversal::Rope:
+		ClimbTick(Dt, Stick, StickWorld);
+		break;
 	case EPopTraversal::ClimbUp:
 	{
 		const float A = FMath::Clamp(Time / Tuning.ClimbTime, 0.f, 1.f);
@@ -350,4 +438,211 @@ void FPopTraversal::Tick(float Dt, const FVector2D& Stick, const FVector& StickW
 		break;
 	}
 	}
+}
+
+bool FPopTraversal::TryGrabClimbable(const FVector& StickWorld)
+{
+	UCharacterMovementComponent* M = Owner->GetCharacterMovement();
+	const bool bAir = M->IsFalling();
+	if (!bAir && !M->IsMovingOnGround())
+	{
+		return false;
+	}
+	const FVector Cur = Owner->GetActorLocation();
+	const FVector Prev = bAir && !PrevLoc.IsZero() && FVector::Dist(PrevLoc, Cur) < 300.f ? PrevLoc : Cur;
+	PrevLoc = Cur;
+	const float Half = Owner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	for (TActorIterator<APopGameplayObject> It(Owner->GetWorld()); It; ++It)
+	{
+		const EPopObjectKind K = It->Kind;
+		FVector A, B;
+		if ((K != EPopObjectKind::Ladder && K != EPopObjectKind::Column && K != EPopObjectKind::Rope) || !It->GetPoleSegment(A, B) ||
+			(ReGrabTime > 0.f && LastClimbObj.Get() == *It))
+		{
+			continue;
+		}
+		// on the ground only ladders are entered by walking into them; columns and ropes need a jump
+		if (!bAir && K != EPopObjectKind::Ladder)
+		{
+			continue;
+		}
+		// closest point of this frame's path to the axis (a long frame must not skip a thin rope)
+		const FVector D2 = FVector(Cur.X - Prev.X, Cur.Y - Prev.Y, 0.f);
+		const float T = D2.SizeSquared() > 1.f ? FMath::Clamp(FVector::DotProduct(FVector(A.X - Prev.X, A.Y - Prev.Y, 0.f), D2) / D2.SizeSquared(), 0.f, 1.f) : 1.f;
+		const FVector P = FMath::Lerp(Prev, Cur, T);
+		const FVector ToAxis = FVector(A.X - P.X, A.Y - P.Y, 0.f);
+		const float D = ToAxis.Size();
+		if (D > It->Radius + Tuning.GrabReach || P.Z < A.Z - 40.f || P.Z + 70.f > B.Z + 30.f)
+		{
+			continue;
+		}
+		const FVector Dir = D > 1.f ? ToAxis / D : Owner->GetActorForwardVector().GetSafeNormal2D();
+		if (!bAir && (StickWorld.Size() < 0.3f || FVector::DotProduct(StickWorld.GetSafeNormal2D(), Dir) < 0.6f || P.Z > A.Z + Half + 60.f))
+		{
+			continue; // walk into the bottom of a ladder to climb it
+		}
+		ClimbObj = *It;
+		ClimbA = A;
+		ClimbB = B;
+		ClimbRadius = It->Radius;
+		FaceDir = Dir;
+		ClimbZ = FMath::Clamp(P.Z, A.Z + Half - 30.f, B.Z - 70.f);
+		RopeAngle = 0.f;
+		// a rope keeps the jump's horizontal momentum as swing (angular speed = v / L)
+		RopeVel = K == EPopObjectKind::Rope ? FMath::Max(FVector::DotProduct(M->Velocity, Dir), AirSpeed) / FMath::Max(B.Z - (ClimbZ + 70.f), 100.f) : 0.f;
+		const EPopTraversal S = K == EPopObjectKind::Ladder ? EPopTraversal::Ladder : K == EPopObjectKind::Column ? EPopTraversal::Column : EPopTraversal::Rope;
+		Enter(S, S == EPopTraversal::Ladder ? ClipLadderIdle : S == EPopTraversal::Column ? ClipColumnGrab : ClipRopeGrab, false);
+		PlaceOnClimbable();
+		return true;
+	}
+	return false;
+}
+
+void FPopTraversal::PlaceOnClimbable()
+{
+	const FVector Axis(ClimbA.X, ClimbA.Y, ClimbZ);
+	if (State == EPopTraversal::Rope)
+	{
+		// hands on the rope at the current length, the body swings in the FaceDir plane about the anchor
+		const float L = FMath::Max(ClimbB.Z - (ClimbZ + 70.f), 100.f);
+		const FVector Hands = FVector(ClimbB.X, ClimbB.Y, ClimbB.Z) + (FaceDir * FMath::Sin(RopeAngle) - FVector::UpVector * FMath::Cos(RopeAngle)) * L;
+		Owner->SetActorLocationAndRotation(Hands - FaceDir * 22.f - FVector(0.f, 0.f, 70.f), FaceDir.Rotation());
+		if (APopGameplayObject* O = ClimbObj.Get())
+		{
+			const FVector RotAxis = FVector::CrossProduct(-FVector::UpVector, FaceDir).GetSafeNormal();
+			O->SetPivotRotation(ClimbB, FQuat(RotAxis, RopeAngle));
+		}
+		return;
+	}
+	const float Off = (State == EPopTraversal::Ladder ? 8.f : ClimbRadius) + 28.f;
+	Owner->SetActorLocationAndRotation(Axis - FaceDir * Off, FaceDir.Rotation());
+}
+
+void FPopTraversal::ClimbTick(float Dt, const FVector2D& Stick, const FVector& StickWorld)
+{
+	UCharacterMovementComponent* M = Owner->GetCharacterMovement();
+	M->Velocity = FVector::ZeroVector;
+	const float Half = Owner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float Lo = ClimbA.Z + Half - 30.f, Hi = ClimbB.Z - 70.f;
+	const float Up = FMath::Abs(Stick.Y) > 0.35f ? FMath::Sign(Stick.Y) : 0.f;
+	const bool bGrabbing = Time < 0.25f; // let the grab clip play
+	switch (State)
+	{
+	case EPopTraversal::Ladder:
+		if (Up > 0.f && ClimbZ >= Hi - 1.f)
+		{
+			// climb out at the top onto the floor behind the ladder (act_292)
+			ClimbTarget = FVector(ClimbB.X, ClimbB.Y, ClimbB.Z + Half + 3.f) + FaceDir * 55.f;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(PopLadderOut), false, Owner);
+			const FCollisionShape Cap = FCollisionShape::MakeCapsule(Owner->GetCapsuleComponent()->GetScaledCapsuleRadius(), Half);
+			FHitResult Floor;
+			if (!Owner->GetWorld()->OverlapAnyTestByChannel(ClimbTarget, FQuat::Identity, ECC_Pawn, Cap, Q) &&
+				Owner->GetWorld()->LineTraceSingleByChannel(Floor, ClimbTarget, ClimbTarget - FVector(0.f, 0.f, Half + 60.f), ECC_Visibility, Q))
+			{
+				ClimbObj.Reset();
+				Enter(EPopTraversal::ClimbUp, ClipLadderOut);
+				return;
+			}
+		}
+		if (Up < 0.f && ClimbZ <= Lo + 1.f)
+		{
+			Exit(false); // stepped off at the bottom
+			return;
+		}
+		ClimbZ = FMath::Clamp(ClimbZ + Up * (Up > 0.f ? Tuning.LadderUpSpeed : Tuning.LadderDownSpeed) * Dt, Lo, Hi);
+		SetLoop(Up > 0.f ? ClipLadderUp : Up < 0.f ? ClipLadderDown : ClipLadderIdle);
+		break;
+	case EPopTraversal::Column:
+	{
+		const float Side = FMath::Abs(Stick.X) > 0.4f && Up == 0.f ? FMath::Sign(Stick.X) : 0.f;
+		if (Side != 0.f)
+		{
+			// orbit around the column (Ladder_Revolve): right on the stick moves right around it
+			FaceDir = FaceDir.RotateAngleAxis(-Side * Tuning.ColumnOrbitRate * Dt, FVector::UpVector);
+		}
+		if (Up < 0.f && ClimbZ <= Lo + 1.f)
+		{
+			Exit(false);
+			return;
+		}
+		ClimbZ = FMath::Clamp(ClimbZ + (Up > 0.f ? Tuning.ColumnUpSpeed : Up < 0.f ? -Tuning.ColumnSlideSpeed : 0.f) * Dt, Lo, Hi);
+		if (!bGrabbing)
+			SetLoop(Up > 0.f ? ClipColumnUp : Up < 0.f ? ClipColumnSlide : Side > 0.f ? ClipColumnRight : Side < 0.f ? ClipColumnLeft : ClipColumnIdle);
+		break;
+	}
+	case EPopTraversal::Rope:
+	{
+		// pendulum carrying the jump's momentum (light damping); stick up / down climbs, sideways turns around the rope
+		const float L = FMath::Max(ClimbB.Z - (ClimbZ + 70.f), 100.f);
+		RopeVel += (-(980.f / L) * FMath::Sin(RopeAngle) - RopeVel * 0.12f) * Dt;
+		RopeAngle = FMath::Clamp(RopeAngle + RopeVel * Dt, -1.05f, 1.05f);
+		const float Turn = FMath::Abs(Stick.X) > 0.5f && Up == 0.f ? Stick.X : 0.f;
+		FaceDir = FaceDir.RotateAngleAxis(Turn * 90.f * Dt, FVector::UpVector);
+		const float Climb = Up;
+		ClimbZ = FMath::Clamp(ClimbZ + (Climb > 0.f ? Tuning.RopeUpSpeed : Climb < 0.f ? -Tuning.RopeSlideSpeed : 0.f) * Dt, Lo, Hi);
+		if (Climb < 0.f && ClimbZ <= Lo + 1.f)
+		{
+			Exit(true); // slid off the end
+			return;
+		}
+		if (!bGrabbing)
+			SetLoop(Climb > 0.f ? ClipRopeUp : Climb < 0.f ? ClipRopeSlide : ClipRopeIdle);
+		break;
+	}
+	default:
+		break;
+	}
+	PlaceOnClimbable();
+}
+
+void FPopTraversal::BeamTick(float Dt)
+{
+	UCharacterMovementComponent* M = Owner->GetCharacterMovement();
+	bool bNarrow = false;
+	if (M->IsMovingOnGround())
+	{
+		const FVector P = Owner->GetActorLocation();
+		const float Half = Owner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const FVector V = Owner->GetVelocity().GetSafeNormal2D();
+		const FVector Fwd = V.IsNearlyZero() ? Owner->GetActorForwardVector().GetSafeNormal2D() : V;
+		const FVector Right = FVector::CrossProduct(FVector::UpVector, Fwd);
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(PopBeam), false, Owner);
+		bNarrow = true;
+		for (const float S : {1.f, -1.f})
+		{
+			const FVector Start = P + Right * S * Tuning.BeamHalfWidth - FVector(0.f, 0.f, Half - 15.f);
+			FHitResult Hit;
+			if (Owner->GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0.f, 0.f, 90.f), ECC_Visibility, Q))
+			{
+				bNarrow = false; // floor (or a wall) beside the feet
+				break;
+			}
+		}
+	}
+	BeamTime = bNarrow ? BeamTime + Dt : 0.f;
+	OffBeamTime = bNarrow ? 0.f : OffBeamTime + Dt;
+	if (!bOnBeam && BeamTime > 0.2f)
+	{
+		bOnBeam = true;
+		UE_LOG(LogTemp, Display, TEXT("PopTraversal beam on"));
+	}
+	else if (bOnBeam && OffBeamTime > 0.15f)
+	{
+		bOnBeam = false;
+		UE_LOG(LogTemp, Display, TEXT("PopTraversal beam off"));
+	}
+}
+
+bool FPopTraversal::NearClimbable(const FVector& Point, float Dist) const
+{
+	for (TActorIterator<APopGameplayObject> It(Owner->GetWorld()); It; ++It)
+	{
+		FVector A, B;
+		if ((It->Kind == EPopObjectKind::Ladder || It->Kind == EPopObjectKind::Column || It->Kind == EPopObjectKind::Rope) && It->GetPoleSegment(A, B) &&
+			FVector::Dist2D(Point, A) < It->Radius + Dist && Point.Z > A.Z - 100.f && Point.Z < B.Z + 50.f)
+		{
+			return true;
+		}
+	}
+	return false;
 }

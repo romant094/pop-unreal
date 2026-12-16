@@ -23,11 +23,23 @@ void APopGameplayObject::BeginPlay()
 {
 	Super::BeginPlay();
 	Volume->SetBoxExtent(Extent);
+	if (Kind == EPopObjectKind::Ladder || Kind == EPopObjectKind::Column || Kind == EPopObjectKind::Rope)
+	{
+		Volume->SetCollisionEnabled(ECollisionEnabled::NoCollision); // found by the traversal code, no trigger
+	}
 	Volume->OnComponentBeginOverlap.AddDynamic(this, &APopGameplayObject::OnOverlap);
 	Volume->OnComponentEndOverlap.AddDynamic(this, &APopGameplayObject::OnEndOverlap);
 	const FName Tag(*(TEXT("obj:") + ObjectName));
 	FBox Bounds(ForceInit);
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	if (!SegA.Equals(SegB))
+	{
+		PoleA = SegA;
+		PoleB = SegB;
+		bPoleValid = true;
+	}
+	// ladders / columns are parts of static level geometry: nothing to drive
+	const bool bDrives = Kind != EPopObjectKind::Ladder && Kind != EPopObjectKind::Column;
+	for (TActorIterator<AActor> It(GetWorld()); bDrives && It; ++It)
 	{
 		if (It->Tags.Contains(Tag))
 		{
@@ -48,7 +60,7 @@ void APopGameplayObject::BeginPlay()
 		DoorHeight = FMath::Max(Bounds.GetSize().Z, 150.f);
 		const FVector C = Bounds.GetCenter(), E = Bounds.GetExtent();
 		// a horizontal pole: much longer along X or Y than tall
-		if (Kind == EPopObjectKind::Pole && FMath::Max(E.X, E.Y) > 2.5f * E.Z)
+		if (Kind == EPopObjectKind::Pole && !bPoleValid && FMath::Max(E.X, E.Y) > 2.5f * E.Z)
 		{
 			const FVector Axis = E.X >= E.Y ? FVector(E.X, 0.f, 0.f) : FVector(0.f, E.Y, 0.f);
 			PoleA = C - Axis;
@@ -209,6 +221,18 @@ void APopGameplayObject::Activate(AActor* By)
 				It->bOpening = true;
 				UE_LOG(LogTemp, Display, TEXT("PopObject door %s opens"), *It->ObjectName);
 			}
+		}
+	}
+}
+
+void APopGameplayObject::SetPivotRotation(const FVector& Pivot, const FQuat& Q)
+{
+	for (int32 I = 0; I < Driven.Num(); ++I)
+	{
+		if (AActor* A = Driven[I].Get())
+		{
+			const FTransform& S = DrivenStart[I];
+			A->SetActorLocationAndRotation(Pivot + Q.RotateVector(S.GetLocation() - Pivot), Q * S.GetRotation(), false, nullptr, ETeleportType::None);
 		}
 	}
 }

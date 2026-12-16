@@ -7,6 +7,8 @@ Layout (UE cm, PlayerStart at origin facing +X):
   block D at y=-1500, top 150 cm           (low ledge: grab from a standing jump)
   objects lane y=-400 (start (0,-400) facing +X): crate at x=300 (breakable), pressure plate at x=600 linked to the
   door at x=900, spikes at (300, -800); horizontal pole across y=450..950 at x=150, 300 cm high (start (-100,700))
+  climb lane: ladder on platform E (top 500) at (390, 2500) (start (0,2500)); column 600 cm at (0, 3200);
+  rope 150..900 cm at (0, 3900); beam 30 cm wide, top 200, x 0..1200 at y=4600
 Simple lights + exposure so screenshots are readable.
 
 Usage (headless, via tools/ue_run.sh): ue_gym.py
@@ -59,6 +61,26 @@ def main():
     gp("GymDoor", K.DOOR, (900, -400, 150), (60, 400, 300))
     gp("GymPole", K.POLE, (150, 700, 300), (10, 500, 10), (), (20, 250, 20))
     gp("GymSpikes", K.SPIKES, (300, -800, 10), (200, 200, 20), (), (100, 100, 80))
+
+    def climb(name, kind, a, b, radius, size):
+        c = [(a[i] + b[i]) / 2 for i in range(3)]
+        v = box(eas, cube, name, c, size)
+        v.tags = ["obj:" + name]
+        if kind == K.ROPE:
+            v.static_mesh_component.set_collision_profile_name("NoCollision")
+        g = eas.spawn_actor_from_class(unreal.PopGameplayObject, unreal.Vector(*c))
+        g.set_actor_label("GP_" + name)
+        g.set_editor_property("kind", kind)
+        g.set_editor_property("object_name", name)
+        g.set_editor_property("seg_a", unreal.Vector(*a))
+        g.set_editor_property("seg_b", unreal.Vector(*b))
+        g.set_editor_property("radius", radius)
+
+    box(eas, cube, "PlatformE_500", (500, 2500, 250), (200, 400, 500))
+    climb("GymLadder", K.LADDER, (392, 2500, 0), (392, 2500, 500), 30, (8, 60, 500))
+    climb("GymColumn", K.COLUMN, (0, 3200, 0), (0, 3200, 600), 20, (40, 40, 600))
+    climb("GymRope", K.ROPE, (0, 3900, 150), (0, 3900, 900), 5, (6, 6, 750))
+    box(eas, cube, "Beam_30", (600, 4600, 100), (1200, 30, 200))
     eas.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 100), unreal.Rotator(0, 0, 0))
     eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(roll=0, pitch=-50, yaw=30))
     sky = eas.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500))

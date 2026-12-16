@@ -125,6 +125,10 @@ private:
 	void RewindCompleted();
 	UPROPERTY(VisibleAnywhere, Category = "Pop|Rewind") TObjectPtr<class UPopRewindComponent> Rewind;
 	TSharedPtr<class FPopTraversal> Traversal;
+	bool bBeamMode = false;
+	float JumpAtX = -130.f; // autotest: "jumpatpole" jumps when the character passes this X
+	int32 BeamClip = -1;
+	float BeamSpeed = 160.f; // act_328: 1.15 m in 0.73 s
 	FVector2D LastStick = FVector2D::ZeroVector;
 	FVector LastStickWorld = FVector::ZeroVector;
 	bool bParkourTest = false;

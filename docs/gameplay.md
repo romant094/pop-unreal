@@ -10,7 +10,8 @@ and tuning (meshes, clips, collision, object placement and links), not the origi
 |---|---|---|
 | Player movement, camera, input | `PopCharacter.*`, `PopMoveMath.h` | clip speeds (walk 0.77, jog 3.25, run 5.17 m/s) |
 | Controls menu, remapping | `PopControlsMenu.*`, `PopControlSettings.*` | — (docs/input-and-movement.md) |
-| Parkour | `PopTraversal.*` | clip numbers from Prince AI behaviours (`ACTActionSet(N)` = `act_N`) |
+| Parkour | `PopTraversal.*` | clip numbers from Prince AI behaviours (`ACTActionSet(N)` = `act_N`) and context kits (Column 225–249, Rope 250–275, Ladder 284–321, Beam 323–346, SwingPole 348–364) |
+| Climbables | `PopGameplayObject.*` (Ladder, Column, Rope, Pole with `SegA`/`SegB`) | `extracted/gameplay/<world>_climb.json` (`tools/climbables.py`: collision game material bits, rope objects) |
 | Rewind (Dagger of Time) | `PopRewind.*` | — |
 | Combat, enemies | `PopEnemy.*`, `PopCharacter.cpp` (combat part), `PopAnim.h` | Prince combat clips (AI function 057ccb6e), SandMan clips by root motion |
 | Level objects | `PopGameplayObject.*` | `extracted/gameplay/<world>.json`: AI model, transform, links (instance vars) |
@@ -22,7 +23,7 @@ and tuning (meshes, clips, collision, object placement and links), not the origi
 1. `ue_batch.sh` — import all level glTFs (+ `ue_materials.py` masters/instances).
 2. `ue_lighting.py all`, `ue_audio.py`, `ue_music.py` — lights/fog/exposure, sound emitters, soundtrack.
 3. `ue_collision.py all` — game collision (`COL_*`, invisible, complex as simple) and zones.
-4. `ue_gameplay.py all` — gameplay objects (run after collision: it tags `COL_*` actors).
+4. `climbables.py` (outside UE), then `ue_gameplay.py all` — gameplay objects and climbables (run after collision: it tags `COL_*` actors).
 5. `ue_input.py`, `ue_characters.py` — input assets, Prince + SandMan_01 (meshes, clips, blend spaces).
 6. `ue_pilot.py` — PlayerStart in 0101_Entree; `ue_gym.py` — test map /Game/Maps/Gym.
 7. Build C++: `Engine/Build/BatchFiles/Mac/Build.sh PopUnrealEditor Mac Development -Project=<uproject>`.
@@ -37,6 +38,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 | `-PopAutoTest` (default) | 0101_Entree | idle, stick 0.3 / 0.6 / 1.0 speeds, turn, jump |
 | `-PopMenuTest` | any | Controls menu opens, presets and rebinding change the key profile |
 | `-PopParkourTest=wallup / climb / side / hang / pole` | Gym | wall run up + fall back, hang + shimmy + climb, wall run along, low ledge, pole swing |
+| `-PopParkourTest=ladder / column / rope / beam` | Gym | ladder climb + climb out, column climb / slide / orbit / jump off, rope grab + swing + climb + jump off, beam balance walk |
 | `-PopParkourTest=rewind` | Gym | rewind returns the recorded path; no rewind without sand |
 | `-PopParkourTest=combat` | Gym | block, combos, downed enemy, dagger absorb |
 | `-PopParkourTest=objects` | Gym | breakable crate, plate opens linked door |
@@ -48,6 +50,6 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 
 - Trap timings and patterns are approximations; scripted events (rampart break, arrows, cannonballs), tutorial
   prompts and cut-scene cameras are not implemented.
-- Vertical poles, beams, ropes, ladders; slow motion and other dagger powers; sand pickups.
+- Slow motion and other dagger powers; sand pickups; push / pull blocks (ActKitPushPull clips exist); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
 - Enemy roster: one sand creature type (SandMan_01); spawners (59, AI model Spawn) release 2 creatures when the player comes within 12 m (count and types are not read from the spawner data yet).
 - Sound events (684 bank events) are not resolved to resources, so most object sounds are missing.

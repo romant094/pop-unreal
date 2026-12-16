@@ -1,7 +1,8 @@
 // Parkour state machine for APopCharacter (Phase 3.2): wall run up, wall run along a wall, ledge hang / shimmy,
 // climb up, drop, jump off a wall. Uses traces against the game's collision; the capsule is moved procedurally
 // (CharacterMovement in flying mode) and the original Prince clips play in place (root locked).
-// Clip numbers come from the Prince AI behaviours (ACTActionSet(N) = act_N): Walling 77/78/83/93-96, LedgeHang 117/118.
+// Clip numbers come from the Prince AI behaviours (ACTActionSet(N) = act_N): Walling 77/78/83/93-96, LedgeHang 117/118;
+// context kits (Prince_ActKit*): Column 225-249, Rope 250-275, Ladder 284-321, Beam 323-346, SwingPole 348-364.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -9,7 +10,7 @@
 class APopCharacter;
 class UAnimSequence;
 
-enum class EPopTraversal : uint8 { None, WallRunUp, WallRunSide, LedgeHang, ClimbUp, WallFallBack, PoleSwing };
+enum class EPopTraversal : uint8 { None, WallRunUp, WallRunSide, LedgeHang, ClimbUp, WallFallBack, PoleSwing, Ladder, Column, Rope };
 
 struct FPopTraversalTuning
 {
@@ -26,6 +27,16 @@ struct FPopTraversalTuning
 	float ShimmySpeed = 70.f;
 	float ClimbTime = 0.9f;            // act_083
 	float JumpOffSpeed = 550.f;
+	float LadderUpSpeed = 125.f;       // act_286: 0.5 m in 0.4 s
+	float LadderDownSpeed = 110.f;
+	float ColumnUpSpeed = 100.f;       // act_236
+	float ColumnSlideSpeed = 300.f;    // act_232
+	float ColumnOrbitRate = 110.f;     // deg/s (act_229/230)
+	float RopeUpSpeed = 145.f;         // act_256: 1.55 m in 1.07 s
+	float RopeSlideSpeed = 280.f;
+	float GrabReach = 65.f;            // beyond the radius, cm
+	float BeamHalfWidth = 38.f;        // floor narrower than this on both sides = beam
+	float BeamSpeed = 160.f;           // act_328: 1.15 m in 0.73 s
 };
 
 class FPopTraversal
@@ -43,6 +54,8 @@ public:
 	bool OnDrop();
 	/** Per frame: falling -> ledge grab; active state -> move. Stick = processed move input (camera relative). */
 	void Tick(float Dt, const FVector2D& Stick, const FVector& StickWorld);
+	/** Walking along a narrow beam (balance walk; the character caps speed and plays the beam clips). */
+	bool IsOnBeam() const { return bOnBeam; }
 
 	FPopTraversalTuning Tuning;
 
@@ -65,4 +78,25 @@ private:
 	FVector PoleAxis = FVector::ZeroVector;
 	bool TryGrabPole();
 	float LedgeCooldown = 0.f;
+
+	// ladder / column / rope
+	bool TryGrabClimbable(const FVector& StickWorld);
+	void ClimbTick(float Dt, const FVector2D& Stick, const FVector& StickWorld);
+	void PlaceOnClimbable();
+	void SetLoop(int32 Clip);
+	void BeamTick(float Dt);
+	bool NearClimbable(const FVector& Point, float Dist) const;
+	TWeakObjectPtr<class APopGameplayObject> ClimbObj;
+	FVector ClimbA = FVector::ZeroVector, ClimbB = FVector::ZeroVector;
+	FVector FaceDir = FVector::ForwardVector; // towards the ladder / column / rope
+	float ClimbRadius = 10.f;
+	float ClimbZ = 0.f;          // capsule centre height
+	float RopeAngle = 0.f, RopeVel = 0.f;
+	float AirSpeed = 0.f;
+	TWeakObjectPtr<class APopGameplayObject> LastClimbObj;
+	float ReGrabTime = 0.f;
+	FVector PrevLoc = FVector::ZeroVector;
+	int32 CurClip = -1;
+	bool bOnBeam = false;
+	float BeamTime = 0.f, OffBeamTime = 0.f;
 };

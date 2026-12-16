@@ -421,6 +421,30 @@ def export_character(ix, name, bones, parts, outdir, tex_dir, clips=None):
     return stats
 
 
+def context_kits(ix, gao):
+    """Action kits of the context kit objects (<Char>_ActKit<Context>.gao: Beam, Column, Ladder, PushPull, Rope,
+    SwingPole for the Prince). The game swaps them in at run time (AI SetActionKitPrince); each has the base kit's
+    length and fills only slots that are empty there (Prince: 225-364)."""
+    out = []
+    for k, d in gao.items():
+        name = gao_name(d)[0]
+        if "_ActKit" in name:
+            kit = anims.find_kit(ix, [d])
+            if kit:
+                out.append((name.split("_ActKit")[0], struct.unpack_from(f"<{len(ix.get(kit)) // 4}I", ix.get(kit))))
+    return out
+
+
+def merged_kit(ix, kit, extra_kits, name):
+    """Base kit entries with empty slots filled from the character's context kits (same length, no conflicts)."""
+    keys = list(struct.unpack_from(f"<{len(ix.get(kit)) // 4}I", ix.get(kit)))
+    for owner, ek in extra_kits:
+        if owner != name or len(ek) != len(keys) or any(b and e and b != e for b, e in zip(keys, ek)):
+            continue
+        keys = [b or e for b, e in zip(keys, ek)]
+    return keys
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root")
@@ -440,6 +464,7 @@ def main():
         if hit:
             s = max(hit, key=lambda s: len(skels[s]))
             by_skel.setdefault(s, []).append((mname.rsplit(".gao", 1)[0], gk, mk, pal))
+    extra_kits = context_kits(ix, gao)
     used, summary = set(), []
     log = open(os.path.join(a.outdir, "_export.log"), "w")
     anim_fail = [0]
@@ -462,7 +487,7 @@ def main():
         if not a.no_anims:
             kit = anims.find_kit(ix, [gao[k] for _, k in own])
             if kit:
-                for ai, ak in enumerate(struct.unpack_from(f"<{len(ix.get(kit)) // 4}I", ix.get(kit))):
+                for ai, ak in enumerate(merged_kit(ix, kit, extra_kits, name)):
                     if not ak or ak not in ix.loc:
                         continue
                     try:

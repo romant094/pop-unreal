@@ -129,6 +129,10 @@ void APopCharacter::BeginPlay()
 		if (ParkourScenario == TEXT("hang")) SetActorLocation(FVector(0.f, -1000.f, 92.f));
 		if (ParkourScenario == TEXT("objects")) SetActorLocation(FVector(100.f, -400.f, 92.f));
 		if (ParkourScenario == TEXT("pole")) SetActorLocation(FVector(-700.f, 700.f, 92.f));
+		if (ParkourScenario == TEXT("ladder")) SetActorLocation(FVector(0.f, 2500.f, 92.f));
+		if (ParkourScenario == TEXT("column")) { SetActorLocation(FVector(-600.f, 3200.f, 92.f)); JumpAtX = -260.f; }
+		if (ParkourScenario == TEXT("rope")) { SetActorLocation(FVector(-600.f, 3900.f, 92.f)); JumpAtX = -250.f; }
+		if (ParkourScenario == TEXT("beam")) SetActorLocation(FVector(30.f, 4600.f, 300.f));
 		FString Tp;
 		if (!bArrived && FParse::Value(FCommandLine::Get(), TEXT("PopTeleport="), Tp, false))
 		{
@@ -219,6 +223,12 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		{5.6f, {0.f, 0.5f}, TEXT("jump")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase PoleTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.f, 1.f}, TEXT("jumpatpole")},
 		{5.5f, {0.f, 0.f}, TEXT("hold")}, {5.6f, {0.f, 1.f}, TEXT("jump")}, {8.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase LadderTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {9.f, {0.f, 1.f}, TEXT("climb")}, {11.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase ColumnTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.f, 1.f}, TEXT("jumpatpole")}, {5.f, {0.f, 1.f}, TEXT("up")},
+		{5.5f, {0.f, -1.f}, TEXT("slide")}, {6.5f, {1.f, 0.f}, TEXT("orbit")}, {6.6f, {0.f, 0.f}, TEXT("jump")}, {8.5f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase RopeTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.f, 1.f}, TEXT("jumpatpole")}, {5.5f, {0.f, 0.f}, TEXT("swing")},
+		{6.5f, {0.f, 1.f}, TEXT("up")}, {6.9f, {0.f, 0.f}, TEXT("jump")}, {8.5f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase BeamTest[] = {{1.5f, {0.f, 0.f}, TEXT("idle")}, {6.f, {0.f, 1.f}, TEXT("walk")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
 		{14.f, {0.f, 1.f}, TEXT("stick 1.00")}, {16.f, {1.f, 0.f}, TEXT("stick right")}, {18.f, {0.f, 0.f}, TEXT("jump")}};
@@ -232,6 +242,10 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			: ParkourScenario == TEXT("objects") ? TArrayView<const FPhase>(ObjectsTest)
 			: ParkourScenario == TEXT("probe") ? TArrayView<const FPhase>(ProbeTest)
 			: ParkourScenario == TEXT("pole") ? TArrayView<const FPhase>(PoleTest)
+			: ParkourScenario == TEXT("ladder") ? TArrayView<const FPhase>(LadderTest)
+			: ParkourScenario == TEXT("column") ? TArrayView<const FPhase>(ColumnTest)
+			: ParkourScenario == TEXT("rope") ? TArrayView<const FPhase>(RopeTest)
+			: ParkourScenario == TEXT("beam") ? TArrayView<const FPhase>(BeamTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
@@ -265,7 +279,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			{
 				RollPressed();
 			}
-			if (bParkourTest && FCString::Strcmp(Cur->Name, TEXT("jumpatpole")) == 0 && !bRunJumpDone && GetActorLocation().X >= -130.f)
+			if (bParkourTest && FCString::Strcmp(Cur->Name, TEXT("jumpatpole")) == 0 && !bRunJumpDone && GetActorLocation().X >= JumpAtX)
 			{
 				bRunJumpDone = true;
 				JumpPressed();
@@ -297,7 +311,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		AutoNextLog += bParkourTest ? 0.25f : 0.5f;
 		UE_LOG(LogTemp, Display, TEXT("PopAutoTest t=%.1f %s speed=%.0f cm/s pos=%s floor=%d state=%s health=%.0f"), AutoTime, Cur->Name,
 			GetVelocity().Size2D(), *GetActorLocation().ToCompactString(), GetCharacterMovement()->IsMovingOnGround() ? 1 : 0,
-			Traversal ? Traversal->StateName() : TEXT("-"), Health);
+			Traversal ? (bBeamMode ? TEXT("Beam") : Traversal->StateName()) : TEXT("-"), Health);
 	}
 	static const float NormalShots[] = {3.5f, 7.5f, 10.5f, 13.5f, 16.5f};
 	static const float ParkourShots[] = {3.f, 4.f, 5.5f, 6.5f, 8.5f};
@@ -802,7 +816,29 @@ void APopCharacter::Tick(float DeltaSeconds)
 		}
 	}
 	const UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>();
-	if ((!Traversal || !Traversal->IsActive()) && !(RS && RS->IsRewinding()) && AttackTime < 0.f && !bBlocking && !bDead)
+	// narrow beam: balance walk (Prince_ActKitBeam: idle 323, walk 328), capped speed
+	const bool bFree = (!Traversal || !Traversal->IsActive()) && !(RS && RS->IsRewinding()) && AttackTime < 0.f && !bBlocking && !bDead;
+	const bool bBeam = bFree && Traversal && Traversal->IsOnBeam();
+	if (bBeam != bBeamMode)
+	{
+		bBeamMode = bBeam;
+		BeamClip = -1;
+		GetCharacterMovement()->MaxWalkSpeed = bBeam ? BeamSpeed : RunSpeed;
+		if (!bBeam && bFree)
+		{
+			RestoreLocomotion();
+		}
+	}
+	if (bBeamMode)
+	{
+		const int32 C = GetVelocity().Size2D() > 20.f ? 328 : 323;
+		if (C != BeamClip)
+		{
+			BeamClip = C;
+			PopAnim::Play(GetMesh(), TEXT("Prince"), C, true, C == 328 ? FMath::Max(GetVelocity().Size2D() / BeamSpeed, 0.4f) : 1.f);
+		}
+	}
+	if (bFree && !bBeamMode)
 	{
 		if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
 		{

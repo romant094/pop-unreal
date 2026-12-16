@@ -33,13 +33,39 @@ CHARS = {
                "loco": [("act_001", 0.0), ("act_003", 77.0), ("act_006", 325.0), ("act_004", 517.0)],
                "lock": ["act_077_0", "act_077_1", "act_078_0", "act_078_1", "act_083", "act_093", "act_094", "act_095",
                         "act_096", "act_107", "act_108", "act_117", "act_118", "act_547_0", "act_557_0", "act_565_0",
-                        "act_469", "act_474", "act_434_0", "act_444"]},
+                        "act_469", "act_474", "act_434_0", "act_444",
+                        # context kits: column, rope, ladder, beam, swing pole (PopTraversal.cpp)
+                        "act_225", "act_228", "act_229", "act_230", "act_232_0", "act_236", "act_250", "act_252",
+                        "act_256", "act_257_1", "act_284", "act_286", "act_292", "act_303", "act_323", "act_328",
+                        "act_348_0", "act_348_2"]},
     # sand creature: idle 000, walk 001 (1.03 m/s), run 003 (1.9 m/s); attacks 050 / 120 (small forward step),
     # hit 023 (step back), knock back 074, death 007_0 (falls back and sinks)
     "SandMan_01": {"max_speed": 190.0,
                    "loco": [("act_000", 0.0), ("act_001", 103.0), ("act_003", 188.0)],
                    "lock": ["act_050", "act_120", "act_023", "act_074", "act_007_0", "act_004_0"]},
 }
+
+
+def _humanoid(walk, run, walk_clip=True):
+    """Sand creatures and palace guards share the kit layout of SandMan_01 (idle 000, walk 001, run 003, attacks
+    050 / 120, hit 023, death 007_0); speeds measured from root motion (clip_motion.py). SandHero / SandKing have
+    no walk clip."""
+    loco = [("act_000", 0.0)] + ([("act_001", walk)] if walk_clip else []) + [("act_003", run)]
+    return {"max_speed": run, "loco": loco, "lock": ["act_050", "act_120", "act_023", "act_007_0"]}
+
+
+# enemy types released by the level spawners (AI model Spawn, links ACT_<type>; extracted/gameplay/<world>.json)
+CHARS.update({
+    "SandMan_02": _humanoid(65.0, 188.0), "SandMan_03": _humanoid(103.0, 188.0),
+    "SandWarrior_01": _humanoid(127.0, 216.0), "SandGuard_02": _humanoid(127.0, 216.0),
+    "SandForgeron_01": _humanoid(127.0, 216.0), "SandCourtesan_01": _humanoid(127.0, 183.0),
+    "SandEunuch_01": _humanoid(103.0, 219.0), "SandHero_01": _humanoid(0, 217.0, False),
+    "SandKing": _humanoid(0, 217.0, False),
+    "IndianMan_01": _humanoid(166.0, 384.0), "IndianGuard_01": _humanoid(92.0, 385.0),
+    # scarab swarm: one crawl cycle (0.96 m/s); sand bird: hover 000, flap / dive 001
+    "SandScarabe": {"max_speed": 96.0, "loco": [("act_000", 0.0), ("act_001", 96.0)], "lock": []},
+    "SandBird_01": {"max_speed": 200.0, "loco": [("act_000", 0.0), ("act_001", 200.0)], "lock": ["act_023"]},
+})
 
 
 def log(msg):

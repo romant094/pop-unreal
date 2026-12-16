@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor
@@ -38,8 +38,17 @@ public:
 	/** Spawner: sand creatures released when the player comes within Extent. */
 	UPROPERTY(EditAnywhere, Category = "Pop") int32 SpawnCount = 2;
 
-	/** Pole: world segment along the longest horizontal axis of its visual (valid after BeginPlay). */
+	/** Climbables (Pole bar, Ladder, Column, Rope; tools/climbables.py): world segment, A = bottom / end, B = top /
+	other end (cm). Zero = poles take the longest horizontal axis of their visual. */
+	UPROPERTY(EditAnywhere, Category = "Pop") FVector SegA = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, Category = "Pop") FVector SegB = FVector::ZeroVector;
+	/** Climbables: radius of the pole / column / rope, half width of a ladder (cm). */
+	UPROPERTY(EditAnywhere, Category = "Pop") float Radius = 10.f;
+
+	/** Pole / climbable segment (valid after BeginPlay). */
 	bool GetPoleSegment(FVector& A, FVector& B) const;
+	/** Rope: swing the visual about its anchor (SegB). */
+	void SetPivotRotation(const FVector& Pivot, const FQuat& Q);
 
 protected:
 	virtual void BeginPlay() override;

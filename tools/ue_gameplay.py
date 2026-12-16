@@ -3,7 +3,8 @@
 Input: extracted/gameplay/<world>.json (tools/gameplay_objects.py: objects with an AI instance, model, transform,
 links) and extracted/collision/<world>_zones.json (zone boxes for sizes). Classification (AI model + name keywords,
 see KINDS): breakables, spikes, blades, saws, hurt / kill zones, doors, pressure plates, levers, poles, portals to
-other maps, checkpoints, enemy spawners (AI model Spawn). The visual actor (<name>_gao) and the game collision actor (COL_<name>) of each object get
+other maps, checkpoints, enemy spawners (AI model Spawn); climbables from extracted/gameplay/<world>_climb.json
+(tools/climbables.py: ladders, columns, ropes, horizontal bars -> Pole) with their segment. The visual actor (<name>_gao) and the game collision actor (COL_<name>) of each object get
 the tag "obj:<name>" so the C++ object can move / hide them. Actors are tagged "pop_gameplay" (folder PopGameplay)
 and replaced on every run.
 
@@ -128,6 +129,33 @@ def apply(world, maps):
                 tagged += 1
         counts[kind] = counts.get(kind, 0) + 1
         counts["tagged_actors"] = counts.get("tagged_actors", 0) + tagged
+    climb = os.path.join(REPO, "extracted", "gameplay", world + "_climb.json")
+    kinds = {"ladder": "LADDER", "column": "COLUMN", "rope": "ROPE", "bar": "POLE"}
+    for i, f in enumerate(json.load(open(climb))["features"] if os.path.exists(climb) else []):
+        a, b = ue_loc(f["a"]), ue_loc(f["b"])
+        mid = unreal.Vector((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
+        act = eas.spawn_actor_from_class(unreal.PopGameplayObject, mid, unreal.Rotator(0, 0, 0))
+        act.set_actor_label(f"GP_{f['kind']}_{i}_{f['name']}")
+        act.tags = [TAG]
+        act.set_folder_path("PopGameplay/Climb")
+        act.set_editor_property("kind", getattr(K, kinds[f["kind"]]))
+        # ropes drive (swing) their visual; ladders / columns / bars are parts of static level meshes
+        act.set_editor_property("object_name", f["name"] if f["kind"] == "rope" else f"climb_{i}")
+        act.set_editor_property("seg_a", a)
+        act.set_editor_property("seg_b", b)
+        act.set_editor_property("radius", f["radius"] * 100)
+        act.set_editor_property("extent", unreal.Vector(30, 30, 30))
+        if f["kind"] == "rope":
+            for v in by_label.get(f["name"] + "_gao", []):
+                if "obj:" + f["name"] not in [str(x) for x in v.tags]:
+                    v.tags = list(v.tags) + ["obj:" + f["name"]]
+            # the rope's collision segments are placed in bone space (near the origin) and would block: off
+            for lb, vs in by_label.items():
+                if lb.startswith("COL_" + f["name"] + "_Seg"):
+                    for v in vs:
+                        for c in v.get_components_by_class(unreal.StaticMeshComponent):
+                            c.set_collision_profile_name("NoCollision")
+        counts[f["kind"]] = counts.get(f["kind"], 0) + 1
     les.save_current_level()
     log(f"{world}: " + ", ".join(f"{k.lower()} {v}" for k, v in sorted(counts.items())))
     return counts
