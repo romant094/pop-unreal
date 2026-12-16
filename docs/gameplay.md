@@ -11,6 +11,7 @@ and tuning (meshes, clips, collision, object placement and links), not the origi
 | Player movement, camera, input | `PopCharacter.*`, `PopMoveMath.h` | clip speeds (walk 0.77, jog 3.25, run 5.17 m/s) |
 | Controls menu, remapping | `PopControlsMenu.*`, `PopControlSettings.*` | — (docs/input-and-movement.md) |
 | Parkour | `PopTraversal.*` | clip numbers from Prince AI behaviours (`ACTActionSet(N)` = `act_N`) and context kits (Column 225–249, Rope 250–275, Ladder 284–321, Beam 323–346, SwingPole 348–364) |
+| Scripted events | `PopGameplayObject.*` (ScriptedEvent), `tools/scene_anims.py`, `tools/ue_scenes.py` | GenericScriptedEvent / sector triggers → linked scene objects (rigid hierarchies with recorded clips: rampart / wall / ceiling breaks, bridges, opening scene guards) exported as rigid-skinned glTF, played once on trigger, pieces' collision off |
 | Climbables | `PopGameplayObject.*` (Ladder, Column, Rope, Pole with `SegA`/`SegB`) | `extracted/gameplay/<world>_climb.json` (`tools/climbables.py`: collision game material bits, rope objects) |
 | Rewind (Dagger of Time), slow time | `PopRewind.*`, `PopCharacter.cpp` (SlowMotion*) | slow time from Prince_Bhv_BeforeMainTrack: 1 sand tank, time factor −2/s down to 0.4, ≤ 10 s, back up at 2/s |
 | Combat, enemies | `PopEnemy.*` (type table), `PopCharacter.cpp` (combat part), `PopAnim.h` | Prince combat clips (AI function 057ccb6e), enemy clips by root motion, enemy types from spawner links |
@@ -25,7 +26,7 @@ and tuning (meshes, clips, collision, object placement and links), not the origi
 1. `ue_batch.sh` — import all level glTFs (+ `ue_materials.py` masters/instances).
 2. `ue_lighting.py all`, `ue_audio.py`, `ue_music.py` — lights/fog/exposure, sound emitters, soundtrack.
 3. `sound_tables.py` (outside UE), then `ue_collision.py all` — game collision (`COL_*`, invisible, complex as simple, physical material per walking surface) and zones.
-4. `climbables.py` (outside UE), then `ue_gameplay.py all` — gameplay objects and climbables (run after collision: it tags `COL_*` actors).
+4. `climbables.py`, `trap_timings.py`, `cut_cameras.py`, `scene_anims.py` (outside UE), `ue_scenes.py`, then `ue_gameplay.py all` — gameplay objects and climbables (run after collision: it tags `COL_*` actors).
 5. `ue_input.py`, `ue_characters.py` — input assets, Prince + SandMan_01 (meshes, clips, blend spaces).
 6. `ue_pilot.py` — PlayerStart in 0101_Entree; `ue_gym.py` — test map /Game/Maps/Gym.
 7. Build C++: `Engine/Build/BatchFiles/Mac/Build.sh PopUnrealEditor Mac Development -Project=<uproject>`.
@@ -55,6 +56,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 ## Known gaps
 
 - Cut-scene cameras: 309 CAMCUT shots (`tools/cut_cameras.py`: camera .gao from the Cam_Zone instance variables, view = local −J or the `_Target` object, shot length = last float); played by 58 cut zones (Sector → CAMCUTMAN manager → shots), fountains, spawners, plates / levers. Field of view is not in the decoded data (engine default). Shots driven by AI scripts that move the camera over time (Cam_InsertManager ease in / out) play as fixed shots.
+- Scripted events: 18 scene objects / 19 triggers from the data; the visibility switches of other linked objects (decals, smoke FX) and the scenes' sounds are not reproduced; scene pieces have no baked vertex light in the data and are lit by the level lights.
 - Trap timings: cycle time and start delay read from each trap's AI instance variables (`tools/trap_timings.py`, interpretation by trap type: last float = cycle, per-trap extra float = delay); motion patterns themselves are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
   cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI
   scripts); topics for moves the port lacks (vaulting over enemies) show no hint.

@@ -1,6 +1,8 @@
 #include "PopGameplayObject.h"
 
+#include "Animation/AnimSequence.h"
 #include "Camera/CameraActor.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Sound/AmbientSound.h"
@@ -178,6 +180,14 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 			SetDrivenOffset(FVector(0.f, 0.f, -5.f), FRotator::ZeroRotator);
 			PlaySounds();
 			Activate(P);
+		}
+		break;
+	case EPopObjectKind::ScriptedEvent:
+		if (!bUsed)
+		{
+			bUsed = true;
+			PlayScene();
+			PlayCuts();
 		}
 		break;
 	case EPopObjectKind::CutZone:
@@ -562,4 +572,41 @@ void APopGameplayObject::PlayCuts()
 		}
 		bPlaying = false;
 	}), At, false);
+}
+
+void APopGameplayObject::PlayScene()
+{
+	int32 N = 0;
+	for (const FString& L : Links)
+	{
+		const FName SceneTag(*(TEXT("scene:") + L));
+		const FName PieceTag(*(TEXT("scenepiece:") + L));
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (It->Tags.Contains(SceneTag))
+			{
+				FString Clip = TEXT("act_001");
+				for (const FName& T : It->Tags)
+				{
+					if (T.ToString().StartsWith(TEXT("clip:"))) Clip = T.ToString().Mid(5);
+				}
+				const FString Name = L + Clip;
+				const FString Path = FString::Printf(TEXT("/Game/Pop/Scenes/%s/SkeletalMeshes/%s.%s"), *L, *Name, *Name);
+				if (USkeletalMeshComponent* C = It->FindComponentByClass<USkeletalMeshComponent>())
+				{
+					if (UAnimSequence* Seq = LoadObject<UAnimSequence>(nullptr, *Path, nullptr, LOAD_Quiet | LOAD_NoWarn))
+					{
+						C->PlayAnimation(Seq, false); // holds the last frame (end pose)
+						++N;
+					}
+				}
+			}
+			else if (It->Tags.Contains(PieceTag))
+			{
+				It->SetActorEnableCollision(false); // the original switches the pieces' collision maps off
+			}
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("PopObject scripted event %s: %d scene object(s) play"), *ObjectName, N);
+	PlaySounds();
 }

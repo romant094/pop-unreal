@@ -103,9 +103,10 @@ def anim(name):
     return None
 
 
-def assign_materials(sk, name):
-    """Slots -> instances of the Pop masters (lit: BakedLight 0, the character is lit by the level's lights)."""
-    g = json.load(open(os.path.join(REPO, f"extracted/characters/{name}.gltf")))
+def assign_materials(sk, name, gltf=None, baked=0.0):
+    """Slots -> instances of the Pop masters (lit: BakedLight 0, the character is lit by the level's lights;
+    scene objects keep the level's baked vertex light: baked=1)."""
+    g = json.load(open(gltf or os.path.join(REPO, f"extracted/characters/{name}.gltf")))
     images, textures = g.get("images", []), g.get("textures", [])
     ms = ue_materials.masters()
     tex_dir = f"{ROOT}/Textures"
@@ -124,7 +125,7 @@ def assign_materials(sk, name):
         tex = unreal.load_asset(f"{tex_dir}/{key}") if key else None
         mi = ue_materials.make_instance(ms[mode], f"{ROOT}/PopMaterials", "MI_" + name, tex, None,
                                         mat.get("alphaCutoff") if mode == "MASK" else None)
-        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mi, "BakedLight", 0.0)
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mi, "BakedLight", baked)
         EAS.save_loaded_asset(mi)
         sl.set_editor_property("material_interface", mi)
         mats[i] = sl

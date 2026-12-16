@@ -64,8 +64,15 @@ _DUMP = os.path.join(REPO, "extracted", "ai", "dump", "_index.json")
 BREAK_GROUND = set(json.load(open(_DUMP))["IO_080013e3"]["users"]) if os.path.exists(_DUMP) else set()
 
 
+# scene objects of the scripted events (tools/scene_anims.py)
+_SC = os.path.join(REPO, "extracted", "scenes", "_scenes.json")
+SCENES = {sc["name"] for sc in json.load(open(_SC))} if os.path.exists(_SC) else set()
+
+
 def classify(o, maps):
     n, m = o["name"], o["model"]
+    if m in ("GenericScriptedEvent", "Sector") and SCENES.intersection(o["links"]):
+        return "SCRIPTED_EVENT", (400, 400, 300), ""
     if n in BREAK_GROUND:
         return "FALLING_GROUND", (50, 50, 50), ""
     if m == "Portal":

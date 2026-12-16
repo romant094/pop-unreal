@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud, FallingGround, CutZone };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud, FallingGround, CutZone, ScriptedEvent };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor
@@ -47,6 +47,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop") TArray<FString> CutShots;
 	/** Play CutShots: the view moves to each camera (tag "cam:<name>", length "camdur:<s>") and back. */
 	void PlayCuts();
+	/** Scripted event (GenericScriptedEvent / sector trigger): play the recorded clip of every linked scene object
+	(SkeletalMeshActor tagged "scene:<link>", "clip:<act>") and switch the collision of its pieces off. */
+	void PlayScene();
 	/** Falling ground: seconds of shaking before a touched group falls. */
 	UPROPERTY(EditAnywhere, Category = "Pop") float ShakeTime = 0.8f;
 
