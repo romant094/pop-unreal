@@ -7,7 +7,7 @@
 #include "PopEnemy.generated.h"
 
 UENUM()
-enum class EPopEnemyState : uint8 { Idle, Chase, Attack, Hurt, Downed, Dead };
+enum class EPopEnemyState : uint8 { Idle, Chase, Attack, Hurt, Downed, Dead, Frozen };
 
 UCLASS()
 class POPUNREAL_API APopEnemy : public ACharacter
@@ -22,6 +22,8 @@ public:
 	bool IsDowned() const { return State == EPopEnemyState::Downed; }
 	/** Dagger finisher: returns true if the creature was absorbed. */
 	bool Absorb();
+	/** Dagger freeze (Prince_Bhv_FreezeAttack + SandWave): frozen in place; a sword hit shatters it. */
+	void Freeze(float Seconds);
 	EPopEnemyState GetState() const { return State; }
 	const TCHAR* StateName() const;
 

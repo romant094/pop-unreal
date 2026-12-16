@@ -98,7 +98,7 @@ void APopEnemy::BeginPlay()
 
 const TCHAR* APopEnemy::StateName() const
 {
-	static const TCHAR* N[] = {TEXT("Idle"), TEXT("Chase"), TEXT("Attack"), TEXT("Hurt"), TEXT("Downed"), TEXT("Dead")};
+	static const TCHAR* N[] = {TEXT("Idle"), TEXT("Chase"), TEXT("Attack"), TEXT("Hurt"), TEXT("Downed"), TEXT("Dead"), TEXT("Frozen")};
 	return N[(int32)State];
 }
 
@@ -121,7 +121,7 @@ void APopEnemy::SetState(EPopEnemyState S, int32 Clip, bool bLoop)
 	{
 		UE_LOG(LogTemp, Display, TEXT("PopEnemy %s: %s -> %s (health %.0f)"), *GetName(), StateName(),
 			(S == EPopEnemyState::Idle ? TEXT("Idle") : S == EPopEnemyState::Chase ? TEXT("Chase") : S == EPopEnemyState::Attack ? TEXT("Attack")
-			: S == EPopEnemyState::Hurt ? TEXT("Hurt") : S == EPopEnemyState::Downed ? TEXT("Downed") : TEXT("Dead")), Health);
+			: S == EPopEnemyState::Hurt ? TEXT("Hurt") : S == EPopEnemyState::Downed ? TEXT("Downed") : S == EPopEnemyState::Frozen ? TEXT("Frozen") : TEXT("Dead")), Health);
 	}
 	if (State != S)
 	{
@@ -144,6 +144,17 @@ float APopEnemy::TakeDamage(float Damage, const FDamageEvent& Event, AController
 	if (State == EPopEnemyState::Downed || State == EPopEnemyState::Dead)
 	{
 		return 0.f;
+	}
+	if (State == EPopEnemyState::Frozen)
+	{
+		// frozen creatures shatter under the sword
+		GetMesh()->bPauseAnims = false;
+		SetState(EPopEnemyState::Dead);
+		UE_LOG(LogTemp, Display, TEXT("PopEnemy %s shattered"), *GetName());
+		PlayVoice(TEXT("death"));
+		SetActorEnableCollision(false);
+		SetLifeSpan(0.1f);
+		return Damage;
 	}
 	Health -= Damage;
 	if (Causer)
@@ -202,6 +213,20 @@ void APopEnemy::PlayVoice(const TCHAR* Kind)
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Snd, GetActorLocation(), 0.8f, FMath::FRandRange(0.95f, 1.05f));
 	}
+}
+
+void APopEnemy::Freeze(float Seconds)
+{
+	if (State == EPopEnemyState::Dead || State == EPopEnemyState::Downed)
+	{
+		return;
+	}
+	GetCharacterMovement()->StopMovementImmediately();
+	State = EPopEnemyState::Frozen;
+	StateTime = 0.f;
+	StateLength = Seconds;
+	GetMesh()->bPauseAnims = true;
+	UE_LOG(LogTemp, Display, TEXT("PopEnemy %s frozen for %.0f s"), *GetName(), Seconds);
 }
 
 bool APopEnemy::AttackSlotFree() const
@@ -274,6 +299,13 @@ void APopEnemy::Tick(float Dt)
 		break;
 	case EPopEnemyState::Hurt:
 		if (StateTime >= FMath::Max(FMath::Min(StateLength, 0.7f), 0.3f)) SetState(EPopEnemyState::Chase);
+		break;
+	case EPopEnemyState::Frozen:
+		if (StateTime >= StateLength)
+		{
+			GetMesh()->bPauseAnims = false;
+			SetState(EPopEnemyState::Chase);
+		}
 		break;
 	case EPopEnemyState::Downed:
 		if (StateTime >= DownedTime)

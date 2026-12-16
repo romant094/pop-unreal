@@ -159,7 +159,7 @@ void APopCharacter::BeginPlay()
 				if (Controller) Controller->SetControlRotation(FRotator(-15.f, R.Yaw, 0.f));
 			}
 		}
-		if (ParkourScenario == TEXT("combat"))
+		if (ParkourScenario == TEXT("combat") || ParkourScenario == TEXT("freeze"))
 		{
 			FActorSpawnParameters P;
 			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
@@ -248,6 +248,8 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		{3.8f, {0.f, 0.f}, TEXT("dagger")}, {5.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase SlowTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.5f, {0.f, 0.f}, TEXT("slowmo")}, {8.f, {0.f, 0.6f}, TEXT("walk")},
 		{14.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase FreezeTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.5f, {0.f, 0.f}, TEXT("dagger")}, {4.f, {0.f, 0.f}, TEXT("wait")},
+		{4.5f, {0.f, 0.f}, TEXT("attack")}, {6.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase BeamTest[] = {{1.5f, {0.f, 0.f}, TEXT("idle")}, {6.f, {0.f, 1.f}, TEXT("walk")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
@@ -268,6 +270,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			: ParkourScenario == TEXT("beam") ? TArrayView<const FPhase>(BeamTest)
 			: ParkourScenario == TEXT("push") ? TArrayView<const FPhase>(PushTest)
 			: ParkourScenario == TEXT("slowmo") ? TArrayView<const FPhase>(SlowTest)
+			: ParkourScenario == TEXT("freeze") ? TArrayView<const FPhase>(FreezeTest)
 			: ParkourScenario == TEXT("fountain") ? TArrayView<const FPhase>(FountainTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
@@ -630,7 +633,6 @@ void APopCharacter::DaggerPressed()
 		TArray<FOverlapResult> Near;
 		FCollisionQueryParams Q0(SCENE_QUERY_STAT(PopInteract), false, this);
 		GetWorld()->OverlapMultiByChannel(Near, GetActorLocation(), FQuat::Identity, ECC_WorldDynamic, FCollisionShape::MakeSphere(180.f), Q0);
-		if (bAutoTest) for (const FOverlapResult& H : Near) UE_LOG(LogTemp, Display, TEXT("PopInteract near %s"), H.GetActor() ? *H.GetActor()->GetName() : TEXT("-"));
 		for (const FOverlapResult& H : Near)
 		{
 			if (APopGameplayObject* O = Cast<APopGameplayObject>(H.GetActor()); O && O->Interact(this))
@@ -661,6 +663,40 @@ void APopCharacter::DaggerPressed()
 				return;
 			}
 		}
+	}
+	// freeze attack (Prince_Bhv_FreezeAttack): a standing creature within reach in front, one sand tank; action 458,
+	// the sand wave (SandWave, grows for 0.7 s) leaves 0.35 s later and freezes the creatures around
+	UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>();
+	if (!RS || RS->SandTanks <= 0 || AttackTime >= 0.f || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return;
+	}
+	for (const FOverlapResult& H : Hits)
+	{
+		APopEnemy* E = Cast<APopEnemy>(H.GetActor());
+		if (!E || E->IsDowned() || E->GetState() == EPopEnemyState::Dead || E->GetState() == EPopEnemyState::Frozen ||
+			FVector::DotProduct(GetActorForwardVector(), (E->GetActorLocation() - GetActorLocation()).GetSafeNormal2D()) < 0.3f)
+		{
+			continue;
+		}
+		RS->SandTanks--;
+		SetActorRotation((E->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+		AttackLength = PopAnim::Play(GetMesh(), TEXT("Prince"), 458);
+		AttackTime = 0.f;
+		bAttackHit = true; // no sword hit during the freeze move
+		UE_LOG(LogTemp, Display, TEXT("PopCombat freeze attack (sand tanks %d)"), RS->SandTanks);
+		FTimerHandle T;
+		GetWorldTimerManager().SetTimer(T, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			TArray<FOverlapResult> Near;
+			FCollisionQueryParams Q2(SCENE_QUERY_STAT(PopFreeze), false, this);
+			GetWorld()->OverlapMultiByChannel(Near, GetActorLocation(), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(500.f), Q2);
+			for (const FOverlapResult& N : Near)
+			{
+				if (APopEnemy* F = Cast<APopEnemy>(N.GetActor())) F->Freeze(8.f);
+			}
+		}), 0.35f, false);
+		return;
 	}
 }
 

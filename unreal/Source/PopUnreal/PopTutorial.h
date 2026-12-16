@@ -30,6 +30,8 @@ namespace PopTutorial
 		{TEXT("Dagger"), TEXT("Stab a fallen sand creature with {Vault} to absorb its sand.")},
 		{TEXT("Retrieve"), TEXT("Stab a fallen sand creature with {Vault} to absorb its sand.")},
 		{TEXT("CounterRetrieve"), TEXT("Stab a fallen sand creature with {Vault} to absorb its sand.")},
+		{TEXT("FreezeSlice"), TEXT("Press {Vault} next to a standing sand creature to freeze it (one sand tank), then shatter it with {Attack}.")},
+		{TEXT("Freeze"), TEXT("Press {Vault} next to a standing sand creature to freeze it (one sand tank), then shatter it with {Attack}.")},
 		{TEXT("BlockDodge"), TEXT("Hold {Block} to block attacks from the front.")},
 		{TEXT("AdvRewind"), TEXT("Hold {Rewind} to turn back time. Each rewind uses one sand tank.")},
 		{TEXT("SandInterface"), TEXT("Sand tanks (top left) power the Dagger. Hold {Rewind} to turn back time.")},

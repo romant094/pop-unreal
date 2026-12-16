@@ -42,6 +42,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 | `-PopParkourTest=wallup / climb / side / hang / pole` | Gym | wall run up + fall back, hang + shimmy + climb, wall run along, low ledge, pole swing |
 | `-PopParkourTest=fountain` | Gym | Triangle at a sand cloud refills sand, at a fountain restores health |
 | `-PopParkourTest=slowmo` | Gym | slow time on (one sand tank), the Prince keeps his speed, off after 10 s |
+| `-PopParkourTest=freeze` | Gym | Triangle at a standing creature freezes it (sand wave after 0.35 s), a sword hit shatters it |
 | `-PopParkourTest=push` | Gym | Block next to a push block grabs it, push until it hits the spikes, pull back |
 | `-PopParkourTest=ladder / column / rope / beam` | Gym | ladder climb + climb out, column climb / slide / orbit / jump off, rope grab + swing + climb + jump off, beam balance walk |
 | `-PopParkourTest=rewind` | Gym | rewind returns the recorded path; no rewind without sand |
@@ -55,7 +56,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 
 - Trap timings: cycle time and start delay read from each trap's AI instance variables (`tools/trap_timings.py`, interpretation by trap type: last float = cycle, per-trap extra float = delay); motion patterns themselves are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
   cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI
-  scripts); topics for moves the port lacks (vaulting over enemies, freeze) show no hint.
-- Dagger powers other than rewind and slow time (freeze, fast forward); mirror light-beam puzzles (the mirrors can be pushed, beams are not simulated); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
+  scripts); topics for moves the port lacks (vaulting over enemies) show no hint.
+- Fast forward power; freeze duration (8 s) is an estimate (it lives in the creatures' AI); mirror light-beam puzzles (the mirrors can be pushed, beams are not simulated); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
 - Enemies: 14 types from the spawners' `ACT_<character>` links (sand creatures, guards, scarab swarm, flying sand bird), shared kit layout (idle 000, walk 001, run 003, attacks 050 / 120, hit 023, death 007); health / damage are estimates (the original values are in undecoded AI scripts); at most two attack at once (attack tokens). Spawn count = the spawner's spawn points (2–5). Bosses (Vizier, Sand King fight script) and enemy special moves are not ported.
 - Sounds: object sounds are resolved and placed (843 of 888); doors, levers, plates and breakables play theirs; random groups play their first variant. Prince footsteps / landings per walking surface (collision game material sound id → physical material → surface bank sw*, `tools/sound_tables.py`); enemy voices per type from their banks, split by length (attack / hurt / death) because the data has no names. Prince sounds are the ids his AI code plays (`sound:f0…` in the AI dump, resolved through the banks): sword hit (combat function, where the hit effect spawns), parried hit (bank prblock), attack shout, death, push. Sword swing whooshes are not referenced by the AI code (they come with the animations) and are not wired.
