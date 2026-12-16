@@ -1,0 +1,197 @@
+{
+ "0": {
+  "name": "Stone",
+  "bank": "swstone1",
+  "surface_type": 1,
+  "steps": [
+   "/Game/Pop/Sound/swstone1/00030062",
+   "/Game/Pop/Sound/swstone1/00030060",
+   "/Game/Pop/Sound/swstone1/000302cb"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swstone1/00030151",
+   "/Game/Pop/Sound/swstone1/000300bb",
+   "/Game/Pop/Sound/swstone1/000300a1",
+   "/Game/Pop/Sound/swstone1/00030154",
+   "/Game/Pop/Sound/swstone1/000300c8",
+   "/Game/Pop/Sound/swstone1/0005005b",
+   "/Game/Pop/Sound/swstone1/0005005f"
+  ]
+ },
+ "2": {
+  "name": "Wood",
+  "bank": "swwood1",
+  "surface_type": 3,
+  "steps": [
+   "/Game/Pop/Sound/swwood1/00030076",
+   "/Game/Pop/Sound/swwood1/00030074",
+   "/Game/Pop/Sound/swwood1/00030008"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swwood1/00030170",
+   "/Game/Pop/Sound/swwood1/000300cb",
+   "/Game/Pop/Sound/swwood1/0003022f",
+   "/Game/Pop/Sound/swwood1/00030179",
+   "/Game/Pop/Sound/swwood1/000300b5",
+   "/Game/Pop/Sound/swwood1/000300af",
+   "/Game/Pop/Sound/swwood1/0005006b",
+   "/Game/Pop/Sound/swwood1/00050074"
+  ]
+ },
+ "3": {
+  "name": "Drape",
+  "bank": "swdrape",
+  "surface_type": 4,
+  "steps": [
+   "/Game/Pop/Sound/swdrape/00030047",
+   "/Game/Pop/Sound/swdrape/00030044"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swdrape/000302bc",
+   "/Game/Pop/Sound/swdrape/000300eb",
+   "/Game/Pop/Sound/swdrape/00030051",
+   "/Game/Pop/Sound/swdrape/00030050",
+   "/Game/Pop/Sound/swdrape/000302c2",
+   "/Game/Pop/Sound/swdrape/000300dd",
+   "/Game/Pop/Sound/swdrape/000300e0"
+  ]
+ },
+ "5": {
+  "name": "Metal",
+  "bank": "swmetal1",
+  "surface_type": 6,
+  "steps": [
+   "/Game/Pop/Sound/swmetal1/000302ff",
+   "/Game/Pop/Sound/swmetal1/00030300",
+   "/Game/Pop/Sound/swmetal1/00030191"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swmetal1/00030150",
+   "/Game/Pop/Sound/swmetal1/00050055",
+   "/Game/Pop/Sound/swmetal1/00050057",
+   "/Game/Pop/Sound/swmetal1/00030171",
+   "/Game/Pop/Sound/swmetal1/000300e3",
+   "/Game/Pop/Sound/swmetal1/000300ec"
+  ]
+ },
+ "7": {
+  "name": "Stone2",
+  "bank": "swstone2",
+  "surface_type": 8,
+  "steps": [
+   "/Game/Pop/Sound/swstone2/00030195",
+   "/Game/Pop/Sound/swstone2/0003003b",
+   "/Game/Pop/Sound/swstone2/00030039"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swstone2/00030229",
+   "/Game/Pop/Sound/swstone2/0006007a",
+   "/Game/Pop/Sound/swstone2/00030174",
+   "/Game/Pop/Sound/swstone2/0003014c",
+   "/Game/Pop/Sound/swstone2/000302b2"
+  ]
+ },
+ "9": {
+  "name": "Water",
+  "bank": "swwatpu1",
+  "surface_type": 10,
+  "steps": [
+   "/Game/Pop/Sound/swwatpu1/00030057",
+   "/Game/Pop/Sound/swwatpu1/000300da",
+   "/Game/Pop/Sound/swwatpu1/0003007d",
+   "/Game/Pop/Sound/swwatpu1/0003007c",
+   "/Game/Pop/Sound/swwatpu1/000302da"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swwatpu1/00030054",
+   "/Game/Pop/Sound/swwatpu1/000302c5",
+   "/Game/Pop/Sound/swwatpu1/00030241",
+   "/Game/Pop/Sound/swwatpu1/0004003e",
+   "/Game/Pop/Sound/swwatpu1/0004003f",
+   "/Game/Pop/Sound/swwatpu1/00040040",
+   "/Game/Pop/Sound/swwatpu1/000300ed",
+   "/Game/Pop/Sound/swwatpu1/000300e8"
+  ]
+ },
+ "10": {
+  "name": "Grass",
+  "bank": "swgrass1",
+  "surface_type": 11,
+  "steps": [
+   "/Game/Pop/Sound/swgrass1/00030066",
+   "/Game/Pop/Sound/swgrass1/00030065",
+   "/Game/Pop/Sound/swgrass1/000302cd",
+   "/Game/Pop/Sound/swgrass1/0003003d",
+   "/Game/Pop/Sound/swgrass1/0003003c"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swgrass1/000300c9",
+   "/Game/Pop/Sound/swgrass1/0003016c",
+   "/Game/Pop/Sound/swgrass1/000302b6",
+   "/Game/Pop/Sound/swgrass1/00030175",
+   "/Game/Pop/Sound/swgrass1/00050061",
+   "/Game/Pop/Sound/swgrass1/00050062",
+   "/Game/Pop/Sound/swgrass1/00030152"
+  ]
+ },
+ "11": {
+  "name": "Stone3",
+  "bank": "swstone1",
+  "surface_type": 12,
+  "steps": [
+   "/Game/Pop/Sound/swstone1/00030062",
+   "/Game/Pop/Sound/swstone1/00030060",
+   "/Game/Pop/Sound/swstone1/000302cb"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swstone1/00030151",
+   "/Game/Pop/Sound/swstone1/000300bb",
+   "/Game/Pop/Sound/swstone1/000300a1",
+   "/Game/Pop/Sound/swstone1/00030154",
+   "/Game/Pop/Sound/swstone1/000300c8",
+   "/Game/Pop/Sound/swstone1/0005005b",
+   "/Game/Pop/Sound/swstone1/0005005f"
+  ]
+ },
+ "12": {
+  "name": "Marble",
+  "bank": "swmrble1",
+  "surface_type": 13,
+  "steps": [
+   "/Game/Pop/Sound/swmrble1/0003005b",
+   "/Game/Pop/Sound/swmrble1/00030058",
+   "/Game/Pop/Sound/swmrble1/000302c8",
+   "/Game/Pop/Sound/swmrble1/00030033",
+   "/Game/Pop/Sound/swmrble1/00030030",
+   "/Game/Pop/Sound/swmrble1/000300c7",
+   "/Game/Pop/Sound/swmrble1/0003006d",
+   "/Game/Pop/Sound/swmrble1/0003006c",
+   "/Game/Pop/Sound/swmrble1/000302d4"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swmrble1/000302b0",
+   "/Game/Pop/Sound/swmrble1/0003014a",
+   "/Game/Pop/Sound/swmrble1/00030148",
+   "/Game/Pop/Sound/swmrble1/0003014f"
+  ]
+ },
+ "13": {
+  "name": "Stone4",
+  "bank": "swstone1",
+  "surface_type": 14,
+  "steps": [
+   "/Game/Pop/Sound/swstone1/00030062",
+   "/Game/Pop/Sound/swstone1/00030060",
+   "/Game/Pop/Sound/swstone1/000302cb"
+  ],
+  "landings": [
+   "/Game/Pop/Sound/swstone1/00030151",
+   "/Game/Pop/Sound/swstone1/000300bb",
+   "/Game/Pop/Sound/swstone1/000300a1",
+   "/Game/Pop/Sound/swstone1/00030154",
+   "/Game/Pop/Sound/swstone1/000300c8",
+   "/Game/Pop/Sound/swstone1/0005005b",
+   "/Game/Pop/Sound/swstone1/0005005f"
+  ]
+ }
+}

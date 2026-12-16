@@ -1,0 +1,274 @@
+{
+ "SandMan_01": {
+  "attack": [
+   "/Game/Pop/Sound/sman1_1/000500bd",
+   "/Game/Pop/Sound/sman1_2/0005007c",
+   "/Game/Pop/Sound/sman1_2/000500ba",
+   "/Game/Pop/Sound/sman1_2/0005007f"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/sman1_2/000500b8",
+   "/Game/Pop/Sound/sman1_2/000500b9",
+   "/Game/Pop/Sound/sman1_1/000500bf",
+   "/Game/Pop/Sound/sman1_1/000500be"
+  ],
+  "death": [
+   "/Game/Pop/Sound/sman1_2/000500b7",
+   "/Game/Pop/Sound/sman1_2/000500b6",
+   "/Game/Pop/Sound/sman1_2/0005007d",
+   "/Game/Pop/Sound/sman1_1/0005017c",
+   "/Game/Pop/Sound/sman1_1/0005017b"
+  ]
+ },
+ "SandMan_02": {
+  "attack": [
+   "/Game/Pop/Sound/sman2_1/00050088",
+   "/Game/Pop/Sound/sman2_1/00050199",
+   "/Game/Pop/Sound/sman2_1/0005019a"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/sman2_1/00050087",
+   "/Game/Pop/Sound/sman2_2/000501a1",
+   "/Game/Pop/Sound/sman2_2/000501a4"
+  ],
+  "death": [
+   "/Game/Pop/Sound/sman2_2/00050193",
+   "/Game/Pop/Sound/sman2_1/000501a7",
+   "/Game/Pop/Sound/sman2_2/00050192",
+   "/Game/Pop/Sound/sman2_1/00050080"
+  ]
+ },
+ "SandMan_03": {
+  "attack": [
+   "/Game/Pop/Sound/sman2_3/00050190"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/sman2_3/00050191"
+  ],
+  "death": [
+   "/Game/Pop/Sound/sman2_3/00050194",
+   "/Game/Pop/Sound/sman2_3/00050195"
+  ]
+ },
+ "SandGuard_02": {
+  "attack": [
+   "/Game/Pop/Sound/sguard1/0005018c",
+   "/Game/Pop/Sound/sguard2/0005018d",
+   "/Game/Pop/Sound/sguard2/0005017e"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/sguard2/0005017f",
+   "/Game/Pop/Sound/sguard2/00050188",
+   "/Game/Pop/Sound/sguard2/00050187"
+  ],
+  "death": [
+   "/Game/Pop/Sound/sguard2/00050181",
+   "/Game/Pop/Sound/sguard1/00050182",
+   "/Game/Pop/Sound/sguard1/00050183",
+   "/Game/Pop/Sound/sguard1/0005017d"
+  ]
+ },
+ "SandWarrior_01": {
+  "attack": [
+   "/Game/Pop/Sound/swar_01/00050075",
+   "/Game/Pop/Sound/swar_01/00050076"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/swar_01/0005003c",
+   "/Game/Pop/Sound/swar_01/0005003c"
+  ],
+  "death": [
+   "/Game/Pop/Sound/swar_01/0005003d",
+   "/Game/Pop/Sound/swar_01/0005003d",
+   "/Game/Pop/Sound/swar_01/0005011b",
+   "/Game/Pop/Sound/swar_01/0005011b"
+  ]
+ },
+ "SandHero_01": {
+  "attack": [
+   "/Game/Pop/Sound/shero_01/00050149",
+   "/Game/Pop/Sound/shero_02/0005014a",
+   "/Game/Pop/Sound/shero_01/0005014b",
+   "/Game/Pop/Sound/shero_01/00050122"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/shero_02/00050150",
+   "/Game/Pop/Sound/shero_02/00050151",
+   "/Game/Pop/Sound/shero_01/00050155",
+   "/Game/Pop/Sound/shero_01/000500d1"
+  ],
+  "death": [
+   "/Game/Pop/Sound/shero_03/0005014f",
+   "/Game/Pop/Sound/shero_03/0005014c",
+   "/Game/Pop/Sound/shero_03/0005014d",
+   "/Game/Pop/Sound/shero_01/00050153",
+   "/Game/Pop/Sound/shero_03/00050154",
+   "/Game/Pop/Sound/shero_02/0005014e"
+  ]
+ },
+ "SandKing": {
+  "attack": [
+   "/Game/Pop/Sound/sking_02/000500de",
+   "/Game/Pop/Sound/sking_02/000500da",
+   "/Game/Pop/Sound/sking_01/00050128",
+   "/Game/Pop/Sound/sking_02/000500d9",
+   "/Game/Pop/Sound/sking_01/0005012b"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/sking_02/000500dd",
+   "/Game/Pop/Sound/sking_03/00050127",
+   "/Game/Pop/Sound/sking_03/0005012a",
+   "/Game/Pop/Sound/sking_03/00050129",
+   "/Game/Pop/Sound/sking_02/000500dc"
+  ],
+  "death": [
+   "/Game/Pop/Sound/sking_02/000500df",
+   "/Game/Pop/Sound/sking_02/00050156",
+   "/Game/Pop/Sound/sking_03/0005012c",
+   "/Game/Pop/Sound/sking_03/000500d8",
+   "/Game/Pop/Sound/sking_01/00050162",
+   "/Game/Pop/Sound/sking_01/000500e0"
+  ]
+ },
+ "SandEunuch_01": {
+  "attack": [
+   "/Game/Pop/Sound/senuch4/000500ae",
+   "/Game/Pop/Sound/senuch2/00050092",
+   "/Game/Pop/Sound/senuch4/000500ad",
+   "/Game/Pop/Sound/senuch2/000500b1",
+   "/Game/Pop/Sound/senuch2/000500b2"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/senuch1/0005008f",
+   "/Game/Pop/Sound/senuch1/0005009b",
+   "/Game/Pop/Sound/senuch2/00050089",
+   "/Game/Pop/Sound/senuch1/00050168",
+   "/Game/Pop/Sound/senuch1/00050169"
+  ],
+  "death": [
+   "/Game/Pop/Sound/senuch2/0005008d",
+   "/Game/Pop/Sound/senuch4/0005016a",
+   "/Game/Pop/Sound/senuch3/0005016c",
+   "/Game/Pop/Sound/senuch3/0005016d",
+   "/Game/Pop/Sound/senuch3/0005008b",
+   "/Game/Pop/Sound/senuch4/0005016b"
+  ]
+ },
+ "SandForgeron_01": {
+  "attack": [
+   "/Game/Pop/Sound/sblcksm2/00050173",
+   "/Game/Pop/Sound/sblcksm2/00050177",
+   "/Game/Pop/Sound/sblcksm2/00050175"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/sblcksm2/00050176",
+   "/Game/Pop/Sound/sblcksm1/00050171",
+   "/Game/Pop/Sound/sblcksm1/00050172"
+  ],
+  "death": [
+   "/Game/Pop/Sound/sblcksm2/00050027",
+   "/Game/Pop/Sound/sblcksm2/00050174",
+   "/Game/Pop/Sound/sblcksm1/00050170",
+   "/Game/Pop/Sound/sblcksm1/0005016e"
+  ]
+ },
+ "SandCourtesan_01": {
+  "attack": [
+   "/Game/Pop/Sound/swoman1/0005009d",
+   "/Game/Pop/Sound/swoman1/000500b4"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/swoman1/000500a6",
+   "/Game/Pop/Sound/swoman1/000500c2"
+  ],
+  "death": [
+   "/Game/Pop/Sound/swoman1/0005009e",
+   "/Game/Pop/Sound/swoman1/000500b3",
+   "/Game/Pop/Sound/swoman1/000500a4",
+   "/Game/Pop/Sound/swoman1/0005009c"
+  ]
+ },
+ "SandScarabe": {
+  "attack": [
+   "/Game/Pop/Sound/scarab02/000500f8",
+   "/Game/Pop/Sound/scarab03/000500f9",
+   "/Game/Pop/Sound/scarab03/000500fa",
+   "/Game/Pop/Sound/scarab02/000500f2",
+   "/Game/Pop/Sound/scarab03/00050110",
+   "/Game/Pop/Sound/scarab02/000500f5"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/scarab03/0005010f",
+   "/Game/Pop/Sound/scarab03/0005010e",
+   "/Game/Pop/Sound/scarab01/00050109",
+   "/Game/Pop/Sound/scarab02/000500e5",
+   "/Game/Pop/Sound/scarab01/000500ea",
+   "/Game/Pop/Sound/scarab02/000500e8"
+  ],
+  "death": [
+   "/Game/Pop/Sound/scarab02/000500e4",
+   "/Game/Pop/Sound/scarab02/000500e7",
+   "/Game/Pop/Sound/scarab03/00050114",
+   "/Game/Pop/Sound/scarab01/000500eb",
+   "/Game/Pop/Sound/scarab02/000500ed",
+   "/Game/Pop/Sound/scarab02/000500ee"
+  ]
+ },
+ "SandBird_01": {
+  "attack": [
+   "/Game/Pop/Sound/sbird_03/0005013c",
+   "/Game/Pop/Sound/sbird_04/00050133",
+   "/Game/Pop/Sound/sbird_04/00050135",
+   "/Game/Pop/Sound/sbird_03/00050145",
+   "/Game/Pop/Sound/sbird_04/000500d0",
+   "/Game/Pop/Sound/sbird_03/00050130",
+   "/Game/Pop/Sound/sbird_04/0005015a"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/sbird_04/0005015c",
+   "/Game/Pop/Sound/sbird_04/00050142",
+   "/Game/Pop/Sound/sbird_04/00050148",
+   "/Game/Pop/Sound/sbird_03/00050131",
+   "/Game/Pop/Sound/sbird_03/0005013d",
+   "/Game/Pop/Sound/sbird_04/00050147",
+   "/Game/Pop/Sound/sbird_04/00050146"
+  ],
+  "death": [
+   "/Game/Pop/Sound/sbird_03/000500d2",
+   "/Game/Pop/Sound/sbird_01/00050140",
+   "/Game/Pop/Sound/sbird_03/000500d6",
+   "/Game/Pop/Sound/sbird_03/000500d3",
+   "/Game/Pop/Sound/sbird_01/000500d7",
+   "/Game/Pop/Sound/sbird_01/0005013e",
+   "/Game/Pop/Sound/sbird_01/000500c5"
+  ]
+ },
+ "IndianMan_01": {
+  "attack": [
+   "/Game/Pop/Sound/english/indian_1/000f005d",
+   "/Game/Pop/Sound/english/indian_1/000f0062"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/english/indian_1/000f005e",
+   "/Game/Pop/Sound/english/indian_1/000f0064"
+  ],
+  "death": [
+   "/Game/Pop/Sound/english/indian_1/000f0061",
+   "/Game/Pop/Sound/english/indian_1/000f0060"
+  ]
+ },
+ "IndianGuard_01": {
+  "attack": [
+   "/Game/Pop/Sound/english/indian_1/000f005d",
+   "/Game/Pop/Sound/english/indian_1/000f0062"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/english/indian_1/000f005e",
+   "/Game/Pop/Sound/english/indian_1/000f0064"
+  ],
+  "death": [
+   "/Game/Pop/Sound/english/indian_1/000f0061",
+   "/Game/Pop/Sound/english/indian_1/000f0060"
+  ]
+ }
+}

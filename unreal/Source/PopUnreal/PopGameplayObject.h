@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor
@@ -37,6 +37,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop") float Period = 3.f;
 	/** Spawner: sand creatures released when the player comes within Extent. */
 	UPROPERTY(EditAnywhere, Category = "Pop") int32 SpawnCount = 2;
+	/** Tutorial: topic (object name after TUT_), see PopTutorial.h. */
+	UPROPERTY(EditAnywhere, Category = "Pop") FString Hint;
 	/** Spawner: enemy types (character names, from the spawner's ACT_<type> links), used in turn. */
 	UPROPERTY(EditAnywhere, Category = "Pop") TArray<FString> SpawnTypes;
 

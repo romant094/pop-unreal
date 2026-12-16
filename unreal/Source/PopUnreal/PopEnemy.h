@@ -41,6 +41,7 @@ private:
 	void RestoreLocomotion();
 	class APawn* Target() const;
 	bool AttackSlotFree() const;
+	void PlayVoice(const TCHAR* Kind);
 	static constexpr int32 MaxAttackers = 2;
 
 	EPopEnemyState State = EPopEnemyState::Idle;

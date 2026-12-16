@@ -5,6 +5,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/DamageEvents.h"
 #include "EngineUtils.h"
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "PopAnim.h"
@@ -119,6 +123,12 @@ void APopEnemy::SetState(EPopEnemyState S, int32 Clip, bool bLoop)
 			(S == EPopEnemyState::Idle ? TEXT("Idle") : S == EPopEnemyState::Chase ? TEXT("Chase") : S == EPopEnemyState::Attack ? TEXT("Attack")
 			: S == EPopEnemyState::Hurt ? TEXT("Hurt") : S == EPopEnemyState::Downed ? TEXT("Downed") : TEXT("Dead")), Health);
 	}
+	if (State != S)
+	{
+		if (S == EPopEnemyState::Attack && FMath::FRand() < 0.6f) PlayVoice(TEXT("attack"));
+		else if (S == EPopEnemyState::Hurt) PlayVoice(TEXT("hurt"));
+		else if (S == EPopEnemyState::Downed) PlayVoice(TEXT("death"));
+	}
 	State = S;
 	StateTime = 0.f;
 	bHitDone = false;
@@ -165,6 +175,33 @@ bool APopEnemy::Absorb()
 	SetActorEnableCollision(false);
 	SetLifeSpan(0.1f);
 	return true;
+}
+
+void APopEnemy::PlayVoice(const TCHAR* Kind)
+{
+	// voices per enemy type (Config/PopCreatureSounds.json, tools/sound_tables.py), loaded once
+	static TSharedPtr<FJsonObject> Table;
+	static bool bLoaded = false;
+	if (!bLoaded)
+	{
+		bLoaded = true;
+		FString Text;
+		if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectConfigDir() / TEXT("PopCreatureSounds.json"))))
+		{
+			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Table);
+		}
+	}
+	const TSharedPtr<FJsonObject>* Obj = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!Table.IsValid() || !Table->TryGetObjectField(CharacterName, Obj) || !(*Obj)->TryGetArrayField(Kind, List) || List->IsEmpty())
+	{
+		return;
+	}
+	const FString Path = (*List)[FMath::RandRange(0, List->Num() - 1)]->AsString();
+	if (USoundBase* Snd = LoadObject<USoundBase>(nullptr, *Path, nullptr, LOAD_Quiet | LOAD_NoWarn))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Snd, GetActorLocation(), 0.8f, FMath::FRandRange(0.95f, 1.05f));
+	}
 }
 
 bool APopEnemy::AttackSlotFree() const

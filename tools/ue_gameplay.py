@@ -3,7 +3,7 @@
 Input: extracted/gameplay/<world>.json (tools/gameplay_objects.py: objects with an AI instance, model, transform,
 links) and extracted/collision/<world>_zones.json (zone boxes for sizes). Classification (AI model + name keywords,
 see KINDS): breakables, spikes, blades, saws, hurt / kill zones, doors, pressure plates, levers, poles, portals to
-other maps, checkpoints, enemy spawners (AI model Spawn); climbables from extracted/gameplay/<world>_climb.json
+other maps, checkpoints, enemy spawners (AI model Spawn), tutorial hint zones (AI model Tutorial); climbables from extracted/gameplay/<world>_climb.json
 (tools/climbables.py: ladders, columns, ropes, horizontal bars -> Pole) with their segment. The visual actor (<name>_gao) and the game collision actor (COL_<name>) of each object get
 the tag "obj:<name>" so the C++ object can move / hide them. Actors are tagged "pop_gameplay" (folder PopGameplay)
 and replaced on every run.
@@ -61,6 +61,9 @@ def classify(o, maps):
         return None
     if m == "Sector" and "Checkpoint" in n:
         return "CHECKPOINT", (200, 200, 200), ""
+    if m == "Tutorial":  # hint zone: topic = name after TUT_ / TUTG_ (PopTutorial.h)
+        mm = re.search(r"TUTG?_(.+)$", n)
+        return ("TUTORIAL", (300, 300, 250), mm.group(1)) if mm else None
     if m == "Spawn":
         return "SPAWNER", (1200, 1200, 400), ""  # releases sand creatures when the player comes within 12 m
     if m != "IO":
@@ -124,7 +127,10 @@ def apply(world, maps):
         a.set_editor_property("object_name", o["name"])
         a.set_editor_property("links", o["links"])
         a.set_editor_property("extent", unreal.Vector(*ext))
-        a.set_editor_property("target_map", target)
+        if kind == "TUTORIAL":
+            a.set_editor_property("hint", target)
+        else:
+            a.set_editor_property("target_map", target)
         if kind == "SPAWNER":
             # enemy types: the spawner's ACT_<character> links (bosses such as Vizier_Fight not ported: skipped);
             # count: its spawn points (SpawnAlt / SpawnInit links), 2..5, at least one per type; scarabs come in threes

@@ -10,6 +10,8 @@
 #include "PopCharacter.h"
 #include "PopEnemy.h"
 #include "PopGameInstance.h"
+#include "PopHud.h"
+#include "PopTutorial.h"
 #include "PopRewind.h"
 
 APopGameplayObject::APopGameplayObject()
@@ -165,6 +167,18 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 			SetDrivenOffset(FVector(0.f, 0.f, -5.f), FRotator::ZeroRotator);
 			PlaySounds();
 			Activate(P);
+		}
+		break;
+	case EPopObjectKind::Tutorial:
+		if (!bUsed)
+		{
+			bUsed = true;
+			const FText T = PopTutorial::Text(Hint, P->GetController() ? Cast<APlayerController>(P->GetController())->GetLocalPlayer() : nullptr);
+			if (!T.IsEmpty() && P->GetHud())
+			{
+				P->GetHud()->ShowHint(T);
+				UE_LOG(LogTemp, Display, TEXT("PopObject tutorial %s: %s"), *Hint, *T.ToString());
+			}
 		}
 		break;
 	case EPopObjectKind::Portal:

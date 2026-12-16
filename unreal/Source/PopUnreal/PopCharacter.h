@@ -31,6 +31,7 @@ public:
 
 	/** Back to the speed-driven locomotion blend space (after a traversal clip). */
 	void RestoreLocomotion();
+	class UPopHud* GetHud() const { return Hud; }
 
 	/** Copy the per-user Controls settings (UPopControlSettings) into the tuning values below. */
 	void ApplyControlSettings();
@@ -109,6 +110,13 @@ private:
 	void BlockCompleted();
 	void DaggerPressed();
 	void CombatTick(float Dt);
+	// footsteps per walking surface (Config/PopSurfaces.json from tools/sound_tables.py; surface = physical material
+	// of the collision section under the feet, set by tools/ue_collision.py)
+	void LoadSurfaces();
+	void FootstepTick(float Dt);
+	void PlaySurfaceSound(bool bLanding);
+	TMap<int32, TArray<FString>> StepSounds, LandSounds; // surface type -> sound wave paths
+	float StepTimer = 0.f;
 	void Die();
 	int32 Combo = 0;
 	float AttackTime = -1.f;     // time into the current swing, <0 = not attacking

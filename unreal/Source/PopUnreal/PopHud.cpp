@@ -25,11 +25,36 @@ void UPopHud::NativeOnInitialized()
 	SandText = WidgetTree->ConstructWidget<UTextBlock>();
 	SandText->SetColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.8f, 0.45f)));
 	Box->AddChildToVerticalBox(SandText);
+	HintText = WidgetTree->ConstructWidget<UTextBlock>();
+	HintText->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.93f, 0.75f)));
+	HintText->SetShadowOffset(FVector2D(2.f, 2.f));
+	HintText->SetJustification(ETextJustify::Center);
+	HintText->SetAutoWrapText(true);
+	FSlateFontInfo Font = HintText->GetFont();
+	Font.Size = 20;
+	HintText->SetFont(Font);
+	UCanvasPanelSlot* HS = Root->AddChildToCanvas(HintText);
+	HS->SetAnchors(FAnchors(0.5f, 1.f));
+	HS->SetAlignment(FVector2D(0.5f, 1.f));
+	HS->SetPosition(FVector2D(0.f, -60.f));
+	HS->SetSize(FVector2D(900.f, 90.f));
+	HintText->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UPopHud::ShowHint(const FText& Text, float Seconds)
+{
+	HintText->SetText(Text);
+	HintText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	HintTime = Seconds;
 }
 
 void UPopHud::NativeTick(const FGeometry& Geometry, float Dt)
 {
 	Super::NativeTick(Geometry, Dt);
+	if (HintTime > 0.f && (HintTime -= Dt) <= 0.f)
+	{
+		HintText->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	if (const APopCharacter* C = Cast<APopCharacter>(GetOwningPlayerPawn()))
 	{
 		HealthBar->SetPercent(C->Health / FMath::Max(C->MaxHealth, 1.f));

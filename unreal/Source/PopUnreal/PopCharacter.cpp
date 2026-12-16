@@ -21,6 +21,11 @@
 #include "Engine/OverlapResult.h"
 #include "Kismet/GameplayStatics.h"
 #include "PopAnim.h"
+#include "Misc/FileHelper.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonReader.h"
+#include "Dom/JsonObject.h"
 #include "PopEnemy.h"
 #include "PopGameplayObject.h"
 #include "PopGameInstance.h"
@@ -99,6 +104,7 @@ void APopCharacter::BeginPlay()
 	GetCharacterMovement()->MinAnalogWalkSpeed = MinAnalogSpeed;
 	SetupVisuals();
 	Traversal = MakeShared<FPopTraversal>(this);
+	LoadSurfaces();
 	Health = MaxHealth;
 	bool bArrived = false;
 	if (UPopGameInstance* GI = Cast<UPopGameInstance>(GetGameInstance()); GI && GI->bHasPendingTransform)
@@ -691,6 +697,10 @@ void APopCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
 	const float Drop = FallStartZ - GetActorLocation().Z;
+	if (Drop > 60.f)
+	{
+		PlaySurfaceSound(true);
+	}
 	FallTime = 0.f;
 	if (Drop > 800.f && !bDead)
 	{
@@ -790,6 +800,7 @@ void APopCharacter::Tick(float DeltaSeconds)
 		AutoTestTick(DeltaSeconds);
 	}
 	CombatTick(DeltaSeconds);
+	FootstepTick(DeltaSeconds);
 	// fall damage: a fall of more than 8 m kills (rewind can undo it); falling for 6 s means out of the world
 	if (GetCharacterMovement()->IsFalling() && !bDead)
 	{
@@ -861,4 +872,70 @@ void APopCharacter::Tick(float DeltaSeconds)
 float APopCharacter::GetSpeedFraction() const
 {
 	return GetVelocity().Size2D() / FMath::Max(RunSpeed, 1.f);
+}
+
+void APopCharacter::LoadSurfaces()
+{
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectConfigDir() / TEXT("PopSurfaces.json"))))
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		return;
+	}
+	for (const auto& Pair : Root->Values)
+	{
+		const TSharedPtr<FJsonObject> S = Pair.Value->AsObject();
+		const int32 Type = S->GetIntegerField(TEXT("surface_type"));
+		for (const TSharedPtr<FJsonValue>& V : S->GetArrayField(TEXT("steps"))) StepSounds.FindOrAdd(Type).Add(V->AsString());
+		for (const TSharedPtr<FJsonValue>& V : S->GetArrayField(TEXT("landings"))) LandSounds.FindOrAdd(Type).Add(V->AsString());
+	}
+}
+
+void APopCharacter::PlaySurfaceSound(bool bLanding)
+{
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(PopStep), true, this); // complex: per-triangle physical material
+	Q.bReturnPhysicalMaterial = true;
+	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 10.f);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Feet, Feet - FVector(0.f, 0.f, 60.f), ECC_Visibility, Q))
+	{
+		return;
+	}
+	const int32 Type = Hit.PhysMaterial.IsValid() ? (int32)Hit.PhysMaterial->SurfaceType.GetValue() : 0;
+	const TArray<FString>* List = (bLanding ? LandSounds : StepSounds).Find(Type ? Type : 1);
+	if (!List || List->IsEmpty())
+	{
+		List = (bLanding ? LandSounds : StepSounds).Find(1); // stone
+	}
+	if (!List || List->IsEmpty())
+	{
+		return;
+	}
+	const FString& Path = (*List)[FMath::RandRange(0, List->Num() - 1)];
+	if (USoundBase* Snd = LoadObject<USoundBase>(nullptr, *Path, nullptr, LOAD_Quiet | LOAD_NoWarn))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Snd, Hit.ImpactPoint, bLanding ? 0.9f : 0.55f, FMath::FRandRange(0.94f, 1.06f));
+		if (bAutoTest) UE_LOG(LogTemp, Display, TEXT("PopStep surface %d %s"), Type, *Path);
+	}
+}
+
+void APopCharacter::FootstepTick(float Dt)
+{
+	const float Speed = GetVelocity().Size2D();
+	if (!GetCharacterMovement()->IsMovingOnGround() || Speed < 40.f || bDead)
+	{
+		StepTimer = 0.f;
+		return;
+	}
+	StepTimer -= Dt;
+	if (StepTimer <= 0.f)
+	{
+		PlaySurfaceSound(false);
+		// cadence from the clips: run ~3 steps/s, jog ~2.4, walk ~1.7
+		StepTimer = Speed > 400.f ? 0.32f : Speed > 150.f ? 0.42f : 0.6f;
+	}
 }

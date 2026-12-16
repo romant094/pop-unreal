@@ -16,13 +16,14 @@ and tuning (meshes, clips, collision, object placement and links), not the origi
 | Combat, enemies | `PopEnemy.*` (type table), `PopCharacter.cpp` (combat part), `PopAnim.h` | Prince combat clips (AI function 057ccb6e), enemy clips by root motion, enemy types from spawner links |
 | Level objects | `PopGameplayObject.*` | `extracted/gameplay/<world>.json`: AI model, transform, links (instance vars) |
 | Map changes | `PopGameInstance.h`, portals | portals and their target maps; maps share world coordinates |
-| HUD | `PopHud.*` | — |
+| HUD, tutorial hints | `PopHud.*`, `PopTutorial.h` | Tutorial objects (AI model Tutorial: topic from the name, e.g. `TUT_VertWalling`); hint texts written for the port with the player's current buttons |
+| Footsteps, enemy voices | `PopCharacter.cpp` (FootstepTick), `PopEnemy.cpp` (PlayVoice) | `unreal/Config/PopSurfaces.json`, `PopCreatureSounds.json` (`tools/sound_tables.py`); surface physical materials by `ue_collision.py` |
 
 ## Pipeline (editor scripts, run headless with `tools/ue_run.sh <script> <log> [args]`)
 
 1. `ue_batch.sh` — import all level glTFs (+ `ue_materials.py` masters/instances).
 2. `ue_lighting.py all`, `ue_audio.py`, `ue_music.py` — lights/fog/exposure, sound emitters, soundtrack.
-3. `ue_collision.py all` — game collision (`COL_*`, invisible, complex as simple) and zones.
+3. `sound_tables.py` (outside UE), then `ue_collision.py all` — game collision (`COL_*`, invisible, complex as simple, physical material per walking surface) and zones.
 4. `climbables.py` (outside UE), then `ue_gameplay.py all` — gameplay objects and climbables (run after collision: it tags `COL_*` actors).
 5. `ue_input.py`, `ue_characters.py` — input assets, Prince + SandMan_01 (meshes, clips, blend spaces).
 6. `ue_pilot.py` — PlayerStart in 0101_Entree; `ue_gym.py` — test map /Game/Maps/Gym.
@@ -48,8 +49,9 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 
 ## Known gaps
 
-- Trap timings and patterns are approximations; scripted events (rampart break, arrows, cannonballs), tutorial
-  prompts and cut-scene cameras are not implemented.
+- Trap timings and patterns are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
+  cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI
+  scripts); topics for moves the port lacks (push / pull, vaulting over enemies, freeze, water) show no hint.
 - Slow motion and other dagger powers; sand pickups; push / pull blocks (ActKitPushPull clips exist); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
 - Enemies: 14 types from the spawners' `ACT_<character>` links (sand creatures, guards, scarab swarm, flying sand bird), shared kit layout (idle 000, walk 001, run 003, attacks 050 / 120, hit 023, death 007); health / damage are estimates (the original values are in undecoded AI scripts); at most two attack at once (attack tokens). Spawn count = the spawner's spawn points (2–5). Bosses (Vizier, Sand King fight script) and enemy special moves are not ported.
-- Sounds: object sounds are resolved and placed (843 of 888); doors, levers, plates and breakables play theirs. Character sounds (Prince / enemy footsteps, sword, voices) are triggered by animation events in the original (AI functions inside track lists) and are not wired yet; random groups play their first variant.
+- Sounds: object sounds are resolved and placed (843 of 888); doors, levers, plates and breakables play theirs; random groups play their first variant. Prince footsteps / landings per walking surface (collision game material sound id → physical material → surface bank sw*, `tools/sound_tables.py`); enemy voices per type from their banks, split by length (attack / hurt / death) because the data has no names. Prince sword / voice sounds are chosen by AI code in the original and are not wired.

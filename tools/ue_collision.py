@@ -24,6 +24,23 @@ import unreal
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAG = "pop_collision"
 EAS = unreal.EditorAssetLibrary
+SURFACES = json.load(open(os.path.join(REPO, "unreal", "Config", "PopSurfaces.json")))
+SURF_DIR = "/Game/Pop/Collision"
+
+
+def surface_material(sid):
+    """M_PopSurf_<id>: plain material whose physical material PM_PopSurf_<id> has SurfaceType<id+1>."""
+    path = f"{SURF_DIR}/M_PopSurf_{sid}"
+    if EAS.does_asset_exist(path):
+        return unreal.load_asset(path)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    pm = tools.create_asset(f"PM_PopSurf_{sid}", SURF_DIR, unreal.PhysicalMaterial, unreal.PhysicalMaterialFactoryNew())
+    pm.set_editor_property("surface_type", getattr(unreal.PhysicalSurface, f"SURFACE_TYPE{SURFACES[str(sid)]['surface_type']}"))
+    EAS.save_loaded_asset(pm)
+    m = tools.create_asset(f"M_PopSurf_{sid}", SURF_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("phys_material", pm)
+    EAS.save_loaded_asset(m)
+    return m
 
 
 def log(msg):
@@ -40,6 +57,17 @@ def renamed_copy(world):
     out = os.path.join(REPO, "scratch", "ue", "col")
     os.makedirs(out, exist_ok=True)
     g = json.load(open(src))
+    # one material per walking surface (game material sound id): each collision section gets the physical material
+    # of its surface (footsteps, tools/sound_tables.py)
+    mats = {}
+    for m in g.get("meshes", []):
+        for pr in m["primitives"]:
+            snd = pr.get("extras", {}).get("game_material", {}).get("sound")
+            if snd is not None and str(snd) in SURFACES:
+                if snd not in mats:
+                    mats[snd] = len(mats)
+                pr["material"] = mats[snd]
+    g["materials"] = [{"name": f"PopSurf_{s}"} for s in mats]
     for coll in (g.get("nodes", []), g.get("meshes", [])):
         for n in coll:
             nm = n.get("name", "")
@@ -105,14 +133,20 @@ def apply(world):
                 if c.get_collision_enabled() != unreal.CollisionEnabled.NO_COLLISION:
                     c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
                     n["render_off"] += 1
+    n["surfaces"] = 0
     for sm in meshes:
+        for i, sl in enumerate(sm.static_materials):
+            nm = str(sl.material_slot_name)
+            if nm.startswith("PopSurf_"):
+                sm.set_material(i, surface_material(int(nm.split("_")[1])))
+                n["surfaces"] += 1
         bs = sm.get_editor_property("body_setup")
         if bs:
             bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
             EAS.save_loaded_asset(sm)
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(False, True)
     les.save_current_level()
-    log(f"{world}: {n['col']} collision actors ({len(meshes)} meshes, complex as simple), {n['zones']} zones, "
+    log(f"{world}: {n['col']} collision actors ({len(meshes)} meshes, complex as simple, {n['surfaces']} surface sections), {n['zones']} zones, "
         f"render collision off on {n['render_off']} components")
     return n
 
