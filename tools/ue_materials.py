@@ -43,11 +43,12 @@ MODES = {"OPAQUE": ("M_Pop_Opaque", unreal.BlendMode.BLEND_OPAQUE),
          "MASK": ("M_Pop_Masked", unreal.BlendMode.BLEND_MASKED),
          "BLEND": ("M_Pop_Translucent", unreal.BlendMode.BLEND_TRANSLUCENT),
          "ADD": ("M_Pop_Additive", unreal.BlendMode.BLEND_ADDITIVE),
-         "SUB": ("M_Pop_Subtract", unreal.BlendMode.BLEND_MODULATE)}
+         "SUB": ("M_Pop_Subtract", unreal.BlendMode.BLEND_MODULATE),
+         "CHAR": ("M_Pop_Character", unreal.BlendMode.BLEND_OPAQUE)}  # characters' opaque slots: skin / cloth
 # Jade blend (glTF extras jade_blend) -> master; the rest of the alpha blends are plain translucency
 BLEND_MASTER = {"add": "ADD", "glow": "ADD", "sub": "SUB"}
 FULL_LIGHT = 4  # Jade colour op: ignore vertex lighting
-VERSION = "pop-master-v7"  # bump to rebuild the masters
+VERSION = "pop-master-v8"  # bump to rebuild the masters
 
 
 def log(msg):
@@ -237,8 +238,32 @@ def build_master(name, blend):
         MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -350, 600, r=0.95), "", rough, "A")
         MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -350, 650, r=0.7), "", rough, "B")
         MEL.connect_material_expressions(h0, "", rough, "Alpha")
-        MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
         spec = expr(m, unreal.MaterialExpressionConstant, -150, 700, r=0.3)
+        if name == "M_Pop_Character":
+            # the character textures are atlases (skin and clothes in one image): a per-pixel skin mask from the
+            # texture colour (warm, r > g > b) drives subsurface scattering (Subsurface Profile: opacity = SSS
+            # amount) and a smoother skin (roughness 0.5, specular 0.4); elsewhere cloth / leather: rough 0.9, spec 0.25
+            m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+            skin = expr(m, unreal.MaterialExpressionCustom, -450, -900)
+            ci = unreal.CustomInput()
+            ci.set_editor_property("input_name", "C")
+            skin.set_editor_property("inputs", [ci])
+            skin.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+            skin.set_editor_property("code", "return saturate((C.r - C.b - 0.08) * 6) * saturate((C.r - C.g + 0.02) * 20)"
+                                             " * saturate((C.g - C.b) * 15) * saturate((C.r - 0.15) * 8);")
+            MEL.connect_material_expressions(tex, "RGB", skin, "C")
+            r2 = expr(m, unreal.MaterialExpressionLinearInterpolate, 0, 600)
+            MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -150, 550, r=0.9), "", r2, "A")
+            MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -150, 650, r=0.5), "", r2, "B")
+            MEL.connect_material_expressions(skin, "", r2, "Alpha")
+            rough = r2
+            s2 = expr(m, unreal.MaterialExpressionLinearInterpolate, 0, 750)
+            MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -150, 750, r=0.25), "", s2, "A")
+            MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -150, 800, r=0.4), "", s2, "B")
+            MEL.connect_material_expressions(skin, "", s2, "Alpha")
+            spec = s2
+            MEL.connect_material_property(skin, "", unreal.MaterialProperty.MP_OPACITY)
+        MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
         MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
         ao = expr(m, unreal.MaterialExpressionLinearInterpolate, -150, 900)
         MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -350, 900, r=0.6), "", ao, "A")

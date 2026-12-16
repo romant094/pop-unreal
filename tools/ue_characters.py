@@ -126,6 +126,8 @@ def assign_materials(sk, name, gltf=None, baked=0.0):
         mode = mat.get("alphaMode", "OPAQUE")
         if mode == "BLEND":
             mode = ue_materials.BLEND_MASTER.get(mat.get("extras", {}).get("jade_blend"), "BLEND")
+        if mode == "OPAQUE" and baked == 0.0:
+            mode = "CHAR"  # skin / cloth shading (lit characters; scene objects keep the level master)
         tex = unreal.load_asset(f"{tex_dir}/{key}") if key else None
         mi = ue_materials.make_instance(ms[mode], f"{ROOT}/PopMaterials", "MI_" + name, tex, None,
                                         mat.get("alphaCutoff") if mode == "MASK" else None)

@@ -80,3 +80,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 - Post (unbound volume): UE filmic tonemapper (ACES fit), bloom 0.45, SSAO 0.45, Lumen final gather 1.5, vignette 0.25, exposure bias −0.5 EV.
 - Before / after: `scratch/ue/upgrade/*_pair.png`, `before_after_A.png` (9101 after is from the room centre, its before is the overview).
 - Texture upscaler comparison for the owner's choice: `scratch/ue/upgrade/upscale_compare.png` (Real-ESRGAN x4plus, x4plus-anime, animevideov3, 4x-UltraSharp); not applied until chosen.
+
+### Visual upgrade, stage B
+- Nanite: already on for every opaque level mesh (Interchange default; e.g. 176 of 240 in 0101, 230 of 273 in 1101), off only on meshes with translucent slots (Nanite does not draw translucency). Mesh subdivision is not done: without displacement maps it adds no detail.
+- Characters: M_Pop_Character (Subsurface Profile, default Burley profile). Character textures are atlases, so a per-pixel skin mask from the texture colour (warm, r > g > b; HLSL custom node) drives subsurface amount, roughness 0.5 / specular 0.4 on skin, 0.9 / 0.25 on cloth and leather. Scene objects keep the level masters.
