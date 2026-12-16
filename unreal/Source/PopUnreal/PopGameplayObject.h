@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud, FallingGround };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud, FallingGround, CutZone };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor
@@ -43,6 +43,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop") FString Hint;
 	/** Spawner: enemy types (character names, from the spawner's ACT_<type> links), used in turn. */
 	UPROPERTY(EditAnywhere, Category = "Pop") TArray<FString> SpawnTypes;
+	/** Cut-scene shots this object plays when it acts (CAMCUT cameras, expanded from CAMCUTMAN managers). */
+	UPROPERTY(EditAnywhere, Category = "Pop") TArray<FString> CutShots;
+	/** Play CutShots: the view moves to each camera (tag "cam:<name>", length "camdur:<s>") and back. */
+	void PlayCuts();
 	/** Falling ground: seconds of shaking before a touched group falls. */
 	UPROPERTY(EditAnywhere, Category = "Pop") float ShakeTime = 0.8f;
 

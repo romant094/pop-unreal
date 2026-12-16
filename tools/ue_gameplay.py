@@ -78,6 +78,8 @@ def classify(o, maps):
     if m == "Tutorial":  # hint zone: topic = name after TUT_ / TUTG_ (PopTutorial.h)
         mm = re.search(r"TUTG?_(.+)$", n)
         return ("TUTORIAL", (300, 300, 250), mm.group(1)) if mm else None
+    if m == "Sector" and any("CAMCUTMAN" in l for l in o["links"]):  # zone that starts a cut-scene manager
+        return "CUT_ZONE", (300, 300, 250), ""
     if m == "Spawn":
         return "SPAWNER", (1200, 1200, 400), ""  # releases sand creatures when the player comes within 12 m
     if m != "IO":
@@ -122,7 +124,31 @@ def apply(world, maps):
     for a in actors:
         by_label.setdefault(a.get_actor_label(), []).append(a)
     counts = {}
-    for o in json.load(open(src))["objects"]:
+    objects = json.load(open(src))["objects"]
+    by_name = {o["name"]: o for o in objects}
+    # cut-scene cameras (tools/cut_cameras.py): CameraActor tagged cam:<name>, camdur:<shot length>
+    shots = set()
+    cp = os.path.join(REPO, "extracted", "gameplay", world + "_cams.json")
+    for c in (json.load(open(cp))["cameras"] if os.path.exists(cp) else []):
+        lk = c["look"]
+        rot = unreal.Rotator(roll=0, pitch=math.degrees(math.asin(max(-1, min(1, lk[2])))), yaw=math.degrees(math.atan2(-lk[1], lk[0])))
+        cam = eas.spawn_actor_from_class(unreal.CameraActor, ue_loc(c["position"]), rot)
+        cam.set_actor_label("CAM_" + c["name"])
+        cam.tags = [TAG, "cam:" + c["name"], f"camdur:{c['duration']}"]
+        cam.set_folder_path("PopGameplay/Cameras")
+        shots.add(c["name"])
+        counts["cut_camera"] = counts.get("cut_camera", 0) + 1
+
+    def cut_shots(o):
+        out = []
+        for l in o["links"]:
+            if l in shots:
+                out.append(l)
+            elif "CAMCUTMAN" in l and l in by_name:  # a manager plays its shots in order
+                out += [x for x in by_name[l]["links"] if x in shots]
+        return out
+
+    for o in objects:
         c = classify(o, maps)
         if not c or not o.get("position"):
             continue
@@ -151,6 +177,10 @@ def apply(world, maps):
             a.set_editor_property("hint", target)
         else:
             a.set_editor_property("target_map", target)
+        cs = cut_shots(o)
+        if cs:
+            a.set_editor_property("cut_shots", cs)
+            counts["with_cuts"] = counts.get("with_cuts", 0) + 1
         if kind == "SPAWNER":
             # enemy types: the spawner's ACT_<character> links (bosses such as Vizier_Fight not ported: skipped);
             # count: its spawn points (SpawnAlt / SpawnInit links), 2..5, at least one per type; scarabs come in threes

@@ -54,7 +54,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 
 ## Known gaps
 
-- Cut-scene cameras: the CAMCUT objects (544 links from fountains, spawners, trapezes, sand visions) are framing points; the camera offsets live in the camera AI variables, not decoded, so cuts are not played.
+- Cut-scene cameras: 309 CAMCUT shots (`tools/cut_cameras.py`: camera .gao from the Cam_Zone instance variables, view = local −J or the `_Target` object, shot length = last float); played by 58 cut zones (Sector → CAMCUTMAN manager → shots), fountains, spawners, plates / levers. Field of view is not in the decoded data (engine default). Shots driven by AI scripts that move the camera over time (Cam_InsertManager ease in / out) play as fixed shots.
 - Trap timings: cycle time and start delay read from each trap's AI instance variables (`tools/trap_timings.py`, interpretation by trap type: last float = cycle, per-trap extra float = delay); motion patterns themselves are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
   cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI
   scripts); topics for moves the port lacks (vaulting over enemies) show no hint.

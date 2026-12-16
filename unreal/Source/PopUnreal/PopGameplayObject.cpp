@@ -1,5 +1,6 @@
 #include "PopGameplayObject.h"
 
+#include "Camera/CameraActor.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Sound/AmbientSound.h"
@@ -179,6 +180,13 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 			Activate(P);
 		}
 		break;
+	case EPopObjectKind::CutZone:
+		if (!bUsed)
+		{
+			bUsed = true;
+			PlayCuts();
+		}
+		break;
 	case EPopObjectKind::Tutorial:
 		if (!bUsed)
 		{
@@ -229,6 +237,7 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 					E->FinishSpawning(T);
 				}
 			}
+			PlayCuts();
 			UE_LOG(LogTemp, Display, TEXT("PopObject spawner %s released %d (%s)"), *ObjectName, SpawnCount, *FString::Join(SpawnTypes, TEXT(", ")));
 		}
 		break;
@@ -247,6 +256,7 @@ void APopGameplayObject::OnEndOverlap(UPrimitiveComponent* Comp, AActor* Other, 
 
 void APopGameplayObject::Activate(AActor* By)
 {
+	PlayCuts();
 	UE_LOG(LogTemp, Display, TEXT("PopObject %s activated (%d links)"), *ObjectName, Links.Num());
 	for (TActorIterator<APopGameplayObject> It(GetWorld()); It; ++It)
 	{
@@ -331,6 +341,7 @@ bool APopGameplayObject::Interact(AActor* By)
 			P->Health = P->MaxHealth;
 			PlaySounds();
 			PopSave::Save(P);
+			PlayCuts();
 			if (P->GetHud()) P->GetHud()->ShowHint(FText::FromString(TEXT("Game saved")), 3.f);
 			UE_LOG(LogTemp, Display, TEXT("PopObject fountain %s: health restored"), *ObjectName);
 			return true;
@@ -495,4 +506,60 @@ void APopGameplayObject::FallingTick(float Dt)
 			if (G.T > 3.f) G.State = 3;
 		}
 	}
+}
+
+void APopGameplayObject::PlayCuts()
+{
+	static bool bPlaying = false;
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (bPlaying || !PC || !PC->GetPawn() || CutShots.IsEmpty())
+	{
+		return;
+	}
+	struct FShot { TWeakObjectPtr<AActor> Cam; float Len; };
+	TArray<FShot> Shots;
+	for (const FString& N : CutShots)
+	{
+		const FName Tag(*(TEXT("cam:") + N));
+		for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
+		{
+			if (!It->Tags.Contains(Tag)) continue;
+			float Len = 2.f;
+			for (const FName& T : It->Tags)
+			{
+				const FString S = T.ToString();
+				if (S.StartsWith(TEXT("camdur:"))) Len = FCString::Atof(*S.Mid(7));
+			}
+			Shots.Add({*It, Len});
+			break;
+		}
+	}
+	if (Shots.IsEmpty())
+	{
+		return;
+	}
+	bPlaying = true;
+	APawn* Pawn = PC->GetPawn();
+	Pawn->DisableInput(PC);
+	UE_LOG(LogTemp, Display, TEXT("PopObject %s plays %d cut shot(s)"), *ObjectName, Shots.Num());
+	float At = 0.f;
+	for (const FShot& Sh : Shots)
+	{
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(PC, [PC, Sh]()
+		{
+			if (AActor* C = Sh.Cam.Get()) PC->SetViewTargetWithBlend(C, 0.4f);
+		}), FMath::Max(At, 0.01f), false);
+		At += Sh.Len + 0.4f;
+	}
+	FTimerHandle End;
+	GetWorldTimerManager().SetTimer(End, FTimerDelegate::CreateWeakLambda(PC, [PC]()
+	{
+		if (APawn* P = PC->GetPawn())
+		{
+			PC->SetViewTargetWithBlend(P, 0.5f);
+			P->EnableInput(PC);
+		}
+		bPlaying = false;
+	}), At, false);
 }
