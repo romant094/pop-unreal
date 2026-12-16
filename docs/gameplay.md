@@ -57,7 +57,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 
 - Cut-scene cameras: 309 CAMCUT shots (`tools/cut_cameras.py`: camera .gao from the Cam_Zone instance variables, view = local −J or the `_Target` object, shot length = last float); played by 58 cut zones (Sector → CAMCUTMAN manager → shots), fountains, spawners, plates / levers. Field of view is not in the decoded data (engine default). Shots driven by AI scripts that move the camera over time (Cam_InsertManager ease in / out) play as fixed shots.
 - Cannon / arrow volleys (PR01_060_ArrowsHail, 0101_Entree_TEC_ShootBoulet_*): the projectile template ScriptEvent_FireBall is a particle effect without geometry (effects are not extracted), so the volleys are not played.
-- Characters are lit by the level's lights; in some rooms (e.g. 9101_FarahRoom) they come out very dark.
+- Characters are lit by the level's dynamic lights and the map's own object ambient (uniform, Jade ×2 light scale); in night scenes such as 9101_FarahRoom their back side stays dark, as the actor lights (e.g. LUM_blueACTORS) shine from one side.
 - Scripted events: 18 scene objects / 19 triggers from the data; the visibility switches of other linked objects (decals, smoke FX) and the scenes' sounds are not reproduced; scene pieces have no baked vertex light in the data and are lit by the level lights.
 - Trap timings: cycle time and start delay read from each trap's AI instance variables (`tools/trap_timings.py`, interpretation by trap type: last float = cycle, per-trap extra float = delay); motion patterns themselves are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
   cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI

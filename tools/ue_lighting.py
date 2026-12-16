@@ -1,15 +1,15 @@
 """Lights, fog and exposure for imported level maps from extracted/scene/<world>.json (runs inside the editor's Python).
 
 Per map /Game/Maps/<world> (actors tagged "pop_lighting", outliner folder PopLighting; replaced on every run):
-  omni -> PointLight, spot -> SpotLight, direct -> DirectionalLight, ambient -> SkyLight (fixed cubemap, colour from
-  the game), first fog -> ExponentialHeightFog, plus an unbound PostProcessVolume with manual exposure.
+  omni -> PointLight, spot -> SpotLight, direct -> DirectionalLight, the map's own (object) ambient -> SkyLight
+  (uniform grey cube, colour from the game), the map's own fog -> ExponentialHeightFog, plus an unbound PostProcessVolume with manual exposure.
 Why: level surfaces already carry the game's baked lighting (vertex colours, materials with BakedLight = 1 render it
 as emissive), so exposure must be fixed (auto exposure blows emissive out). The game's lights matter for dynamic
 objects (characters) and for the Lumen mode (BakedLight = 0). All lights are movable, without shadows (thousands of
 small omni lights in the game; shadows can be enabled per light later).
 Units: Jade metres Z-up -> UE cm: (100x, -100y, 100z). Jade lights shine along the object's -Z axis.
-Intensity (manual exposure, EV 0 -> luminance 1 = white): directional lux = pi * intensity; point/spot candela =
-pi * intensity * max(near, 1 m)^2 (full intensity inside "near", attenuation radius = "far").
+Intensity (manual exposure, EV 0 -> luminance 1 = white; Jade doubles light, colour 0.5 = white): directional lux =
+2 pi * intensity; point/spot candela = 2 pi * intensity * max(near, 1 m)^2; sky = 2 * intensity / cube radiance (full intensity inside "near", attenuation radius = "far").
 Fog: Jade linear fog start/end -> start distance and a density that reaches ~95% at "end".
 
 Usage (headless, via tools/ue_run.sh): ue_lighting.py [NAME ...]   (default: every map with a scene JSON)
@@ -27,7 +27,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAG = "pop_lighting"
 EAS = unreal.EditorAssetLibrary
 FOG_K = float(os.environ.get("POP_FOG_K", "3.0"))  # density * span (m); tuned on 0101_Entree screenshots
-AMBIENT_CUBEMAP = "/Engine/MapTemplates/Sky/SunsetAmbientCubemap"
+# uniform linear grey cube (radiance 0.773, read from its HDR export): the Jade ambient is a uniform light
+AMBIENT_CUBEMAP = "/Engine/EngineResources/GrayLightTextureCube"
+AMBIENT_CUBE_RADIANCE = 0.773
+# Jade light convention: colour 0.5 = full white (vertex colours / lights are doubled, 0x80 = 1.0)
+JADE_LIGHT_SCALE = 2.0
 
 
 def log(msg):
@@ -80,28 +84,33 @@ def apply_map(name):
     if old:
         eas.destroy_actors(old)
     n = {"point": 0, "spot": 0, "directional": 0, "sky": 0, "fog": 0}
+    # the map's own ambient light, preferably the one for objects ("..._AmbObj"); the light list also holds the
+    # neighbouring worlds' lights, and their ambient often comes first
+    ambients = [l for l in d["lights"] if l["type"] == "ambient"]
+    own = [l for l in ambients if l["name"].startswith(name)] or ambients
+    amb = next((l for l in own if "obj" in l["name"].lower()), own[0] if own else None)
     for i, l in enumerate(d["lights"]):
         label = f"L_{l['name'] or i}"
         near = max(l["near"], 1.0)
         if l["type"] == "omni":
             a = spawn(eas, unreal.PointLight, ue_pos(l["position"]), None, label)
             c = a.point_light_component
-            setup_light(c, l, math.pi * l["intensity"] * near * near, unreal.LightUnits.CANDELAS)
+            setup_light(c, l, JADE_LIGHT_SCALE * math.pi * l["intensity"] * near * near, unreal.LightUnits.CANDELAS)
             c.set_editor_property("attenuation_radius", max(l["far"], l["near"]) * 100)
             n["point"] += 1
         elif l["type"] == "spot":
             a = spawn(eas, unreal.SpotLight, ue_pos(l["position"]), ue_dir_rot(l["axis_z"]), label)
             c = a.spot_light_component
-            setup_light(c, l, math.pi * l["intensity"] * near * near, unreal.LightUnits.CANDELAS)
+            setup_light(c, l, JADE_LIGHT_SCALE * math.pi * l["intensity"] * near * near, unreal.LightUnits.CANDELAS)
             c.set_editor_property("attenuation_radius", max(l["far"], l["near"]) * 100)
             c.set_editor_property("inner_cone_angle", math.degrees(l["spot_inner"]))
             c.set_editor_property("outer_cone_angle", max(math.degrees(l["spot_outer"]), math.degrees(l["spot_inner"]) + 1))
             n["spot"] += 1
         elif l["type"] == "direct":
             a = spawn(eas, unreal.DirectionalLight, ue_pos(l["position"]), ue_dir_rot(l["axis_z"]), label)
-            setup_light(a.light_component, l, math.pi * l["intensity"])
+            setup_light(a.light_component, l, JADE_LIGHT_SCALE * math.pi * l["intensity"])
             n["directional"] += 1
-        elif l["type"] == "ambient" and not n["sky"]:  # one sky light per map (first ambient)
+        elif l is amb:  # one sky light per map: uniform, colour of the map's object ambient
             a = spawn(eas, unreal.SkyLight, ue_pos(l["position"]), None, label)
             c = a.light_component
             c.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
@@ -110,10 +119,11 @@ def apply_map(name):
             if cube:
                 c.set_editor_property("cubemap", cube)
             c.set_editor_property("light_color", color(l["color"]))
-            c.set_editor_property("intensity", l["intensity"])
+            c.set_editor_property("intensity", JADE_LIGHT_SCALE * l["intensity"] / AMBIENT_CUBE_RADIANCE)
             n["sky"] += 1
-    if d["fog"]:
-        f = d["fog"][0]
+    fogs = [f for f in d["fog"] if f["name"].startswith(name)] or d["fog"]  # the map's own fog, not a neighbour's
+    if fogs:
+        f = fogs[0]
         a = spawn(eas, unreal.ExponentialHeightFog, ue_pos(f["position"]), None, "FOG_" + (f["name"] or "0"))
         c = a.component
         span = max(f["end"] - f["start"], 1.0)
