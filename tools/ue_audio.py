@@ -87,22 +87,24 @@ def place(world, index):
                 n["no_wav"] += 1
                 continue
             bank = e["bank"]
-            wave = unreal.load_asset(f"{DEST}/{os.path.splitext(e['wav'])[0]}")
-            if not wave:
-                n["no_wav"] += 1
-                continue
-            a = eas.spawn_actor_from_class(unreal.AmbientSound, ue_pos(o["position"]))
-            a.set_actor_label(f"SND_{o['object']}_{sid}")
-            a.tags = [TAG, sid, "snd:" + o["object"]]  # APopGameplayObject plays "snd:<its name>" when it acts
-            a.set_folder_path("PopAudio")
-            c = a.get_component_by_class(unreal.AudioComponent)
-            c.set_editor_property("sound", wave)
-            loop = bank in LOOP_BANKS
-            c.set_editor_property("auto_activate", loop)
-            if loop:
-                wave.set_editor_property("looping", True)
-                n["looping"] += 1
-            n["emitters"] += 1
+            variants = e.get("variants") if len(e.get("variants") or []) > 1 else [e["wav"]]
+            for w in variants:  # a random group: one actor per variant, APopGameplayObject plays one ("rnd:<id>")
+                wave = unreal.load_asset(f"{DEST}/{os.path.splitext(w)[0]}")
+                if not wave:
+                    n["no_wav"] += 1
+                    continue
+                a = eas.spawn_actor_from_class(unreal.AmbientSound, ue_pos(o["position"]))
+                a.set_actor_label(f"SND_{o['object']}_{sid}")
+                a.tags = [TAG, sid, "snd:" + o["object"]] + (["rnd:" + sid] if len(variants) > 1 else [])
+                a.set_folder_path("PopAudio")
+                c = a.get_component_by_class(unreal.AudioComponent)
+                c.set_editor_property("sound", wave)
+                loop = bank in LOOP_BANKS
+                c.set_editor_property("auto_activate", loop and w == variants[0])
+                if loop:
+                    wave.set_editor_property("looping", True)
+                    n["looping"] += 1
+                n["emitters"] += 1
     les.save_current_level()
     log(f"{world}: " + ", ".join(f"{k} {v}" for k, v in n.items()))
     return n

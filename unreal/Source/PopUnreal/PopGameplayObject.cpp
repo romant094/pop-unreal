@@ -313,15 +313,29 @@ bool APopGameplayObject::TryMove(const FVector& Delta, const AActor* Ignore)
 void APopGameplayObject::PlaySounds()
 {
 	// the object's own sounds from the game data (AmbientSound actors tagged "snd:<ObjectName>", tools/ue_audio.py)
+	// a random group (bank resource type 10) has one actor per variant, tagged "rnd:<id>": one of them plays
 	const FName Tag(*(TEXT("snd:") + ObjectName));
 	int32 N = 0;
+	TMap<FName, TArray<AAmbientSound*>> Groups;
 	for (TActorIterator<AAmbientSound> It(GetWorld()); It; ++It)
 	{
-		if (It->Tags.Contains(Tag))
+		if (!It->Tags.Contains(Tag))
 		{
-			It->GetAudioComponent()->Play();
-			++N;
+			continue;
 		}
+		const FName* Rnd = It->Tags.FindByPredicate([](const FName& T) { return T.ToString().StartsWith(TEXT("rnd:")); });
+		if (Rnd)
+		{
+			Groups.FindOrAdd(*Rnd).Add(*It);
+			continue;
+		}
+		It->GetAudioComponent()->Play();
+		++N;
+	}
+	for (const TPair<FName, TArray<AAmbientSound*>>& G : Groups)
+	{
+		G.Value[FMath::RandRange(0, G.Value.Num() - 1)]->GetAudioComponent()->Play();
+		++N;
 	}
 	if (N)
 	{

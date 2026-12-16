@@ -1,7 +1,7 @@
 """Animation sound events into Unreal (runs inside the editor's Python): extracted/characters/_anim_sounds.json
 (tools/anim_sounds.py) -> AnimNotify_PlaySound on the clips (notify track "PopSound", replaced on every run), so the
 sounds play whenever a clip plays (sword swings, grunts, landings ...). Surface banks (sw*) are skipped: footsteps
-come from the surface under the feet (APopCharacter::FootstepTick). Random groups use their first variant.
+come from the surface under the feet (APopCharacter::FootstepTick). Random groups: UPopSoundNotify with all variants (plays one at random).
 
 Usage (headless, via tools/ue_run.sh): ue_anim_sounds.py   Summary in <repo>/scratch/ue/ue_anim_sounds.out.
 """
@@ -33,19 +33,19 @@ def main():
                 continue
             if TRACK in [str(t) for t in AL.get_animation_notify_track_names(seq)]:
                 AL.remove_animation_notify_track(seq, TRACK)
-            evs = [(t, ws[0]) for t, ws in events if "/Sound/sw" not in ws[0]]
+            evs = [(t, ws) for t, ws in events if "/Sound/sw" not in ws[0]]
             if not evs:
                 EAS.save_loaded_asset(seq)
                 continue
             AL.add_animation_notify_track(seq, TRACK)
             length = seq.get_play_length()
-            for t, w in evs:
-                snd = unreal.load_asset(w)
-                if not snd:
+            for t, ws in evs:
+                snds = [s for s in (unreal.load_asset(w) for w in ws) if s]
+                if not snds:
                     continue
-                notify = AL.add_animation_notify_event(seq, TRACK, min(t, max(length - 0.01, 0.0)), unreal.AnimNotify_PlaySound)
+                notify = AL.add_animation_notify_event(seq, TRACK, min(t, max(length - 0.01, 0.0)), unreal.PopSoundNotify)
                 if notify:
-                    notify.set_editor_property("sound", snd)
+                    notify.set_editor_property("sounds", snds)
                     n += 1
             EAS.save_loaded_asset(seq)
             clips_done += 1
