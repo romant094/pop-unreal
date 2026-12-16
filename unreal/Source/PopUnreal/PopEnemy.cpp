@@ -13,6 +13,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "PopAnim.h"
 #include "PopCharacter.h"
+#include "PopParticles.h"
 #include "PopRewind.h"
 
 namespace
@@ -124,6 +125,12 @@ APawn* APopEnemy::Target() const
 
 void APopEnemy::SetState(EPopEnemyState S, int32 Clip, bool bLoop)
 {
+	if (S == EPopEnemyState::Dead && State != EPopEnemyState::Dead)
+	{
+		// the level's sand-creature death particles (PAG_Sandman_Death*, tools/particles.py) at the body
+		const FString Key = APopParticleEmitter::Find(TEXT("PAG_Sandman_Death"), UGameplayStatics::GetCurrentLevelName(this));
+		APopParticleEmitter::Spawn(GetWorld(), Key, GetActorLocation(), true);
+	}
 	if (State != S)
 	{
 		UE_LOG(LogTemp, Display, TEXT("PopEnemy %s: %s -> %s (health %.0f)"), *GetName(), StateName(),

@@ -14,6 +14,7 @@
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "PopCharacter.h"
+#include "PopParticles.h"
 #include "PopEnemy.h"
 #include "PopGameInstance.h"
 #include "PopHud.h"
@@ -396,6 +397,13 @@ float APopGameplayObject::TakeDamage(float DamageAmount, const FDamageEvent& Eve
 	}
 	bUsed = true;
 	UE_LOG(LogTemp, Display, TEXT("PopObject %s broken"), *ObjectName);
+	for (TActorIterator<APopParticleEmitter> It(GetWorld()); It; ++It) // its breakage particles (debris, dust, smoke)
+	{
+		if (It->bBurst && !It->bAutoFire && FVector::Dist(It->GetActorLocation(), GetActorLocation()) < 400.f)
+		{
+			It->Fire();
+		}
+	}
 	PlaySounds();
 	for (TWeakObjectPtr<AActor>& A : Driven)
 	{
@@ -630,7 +638,12 @@ void APopGameplayObject::VolleyTick(float Dt)
 		AActor* A = S.Actor.Get();
 		if (!A || S.T >= 1.f)
 		{
-			if (A) A->Destroy(); // explodes at the impact spot
+			if (A)
+			{
+				// impact dust of the level's fireball explosions (GFX_FireBallExplo*_AfterSmoke)
+				APopParticleEmitter::Spawn(GetWorld(), APopParticleEmitter::Find(TEXT("AfterSmoke"), UGameplayStatics::GetCurrentLevelName(this)), S.To, true);
+				A->Destroy(); // explodes at the impact spot
+			}
 			Shots.RemoveAt(I);
 			continue;
 		}
@@ -664,6 +677,10 @@ void APopGameplayObject::VolleyTick(float Dt)
 		A->GetStaticMeshComponent()->SetStaticMesh(Mesh);
 		A->SetActorEnableCollision(false);
 		Shots.Add({A, From, Spot, 0.f});
+		if (ProjectileMesh.Contains(TEXT("FireBall"))) // the fireball's smoke trail (GFX_FireBall_Smoke)
+		{
+			APopParticleEmitter::Spawn(GetWorld(), APopParticleEmitter::Find(TEXT("GFX_FireBall_Smoke")), From, false, A);
+		}
 		UE_LOG(LogTemp, Display, TEXT("PopObject volley %s fires at %s"), *ObjectName, *Spot.ToCompactString());
 	}
 }
