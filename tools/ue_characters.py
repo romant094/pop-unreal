@@ -64,6 +64,10 @@ CHARS.update({
     "IndianMan_01": _humanoid(166.0, 384.0), "IndianGuard_01": _humanoid(92.0, 385.0),
     # scarab swarm: one crawl cycle (0.96 m/s); sand bird: hover 000, flap / dive 001
     "SandScarabe": {"max_speed": 96.0, "loco": [("act_000", 0.0), ("act_001", 96.0)], "lock": []},
+    # boss (AI Vizier_Boss): wait 003, navigation 054 (no root motion: speed estimated), attacks 024 / 025, range 027,
+    # defend 035, stun 043, death 045 -> 051
+    "Vizier": {"max_speed": 150.0, "loco": [("act_003", 0.0), ("act_054", 150.0)],
+               "lock": ["act_024", "act_025", "act_027", "act_029", "act_035", "act_043", "act_045", "act_051"]},
     "SandBird_01": {"max_speed": 200.0, "loco": [("act_000", 0.0), ("act_001", 200.0)], "lock": ["act_023"]},
 })
 

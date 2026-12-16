@@ -44,7 +44,8 @@ CREATURES = {"SandMan_01": ["sman1_1", "sman1_2"], "SandMan_02": ["sman2_1", "sm
              "SandKing": ["sking_01", "sking_02", "sking_03"], "SandEunuch_01": ["senuch1", "senuch2", "senuch3", "senuch4"],
              "SandForgeron_01": ["sblcksm1", "sblcksm2"], "SandCourtesan_01": ["swoman1"],
              "SandScarabe": ["scarab01", "scarab02", "scarab03"], "SandBird_01": ["sbird_01", "sbird_03", "sbird_04"],
-             "IndianMan_01": ["indian_1"], "IndianGuard_01": ["indian_1"]}
+             "IndianMan_01": ["indian_1"], "IndianGuard_01": ["indian_1"],
+             "Vizier": ["vizier_1", "vizier_2", "vizier_3", "vizier_4", "vizier_6", "vizier_7"]}
 
 
 def creatures(sounds):

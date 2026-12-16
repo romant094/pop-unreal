@@ -53,6 +53,8 @@ private:
 	float Cooldown = 0.f;
 	bool bHitDone = false;
 	int32 AttackA = 50, AttackB = 120; // clip numbers (-1: no clip, bite on contact)
+	int32 HurtClip = 23, DownClip = 7, BlockClip = -1;
+	bool bBoss = false;
 	bool bFlying = false;
 	UPROPERTY() TObjectPtr<class UBlendSpace> Locomotion;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<class UPopRewindComponent> Rewind;

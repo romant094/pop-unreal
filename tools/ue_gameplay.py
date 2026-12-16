@@ -28,7 +28,9 @@ K = unreal.PopObjectKind
 # enemy characters imported by ue_characters.py (APopEnemy type table)
 ENEMY_TYPES = {"SandMan_01", "SandMan_02", "SandMan_03", "SandWarrior_01", "SandGuard_02", "SandForgeron_01",
                "SandCourtesan_01", "SandEunuch_01", "SandHero_01", "SandKing", "IndianMan_01", "IndianGuard_01",
-               "SandScarabe", "SandBird_01"}
+               "SandScarabe", "SandBird_01", "Vizier"}
+ENEMY_ALIAS = {"Vizier_Fight": "Vizier"}
+BOSSES = {"Vizier"}  # the boss fight actor uses the Vizier character
 
 # (regex on the object name, kind, default half extent cm) -- first match wins; IO model only unless noted
 KINDS = [
@@ -189,12 +191,15 @@ def apply(world, maps):
             a.set_editor_property("cut_shots", cs)
             counts["with_cuts"] = counts.get("with_cuts", 0) + 1
         if kind == "SPAWNER":
-            # enemy types: the spawner's ACT_<character> links (bosses such as Vizier_Fight not ported: skipped);
+            # enemy types: the spawner's ACT_<character> links (Vizier_Fight -> the Vizier boss);
             # count: its spawn points (SpawnAlt / SpawnInit links), 2..5, at least one per type; scarabs come in threes
-            types = [l[4:] for l in o["links"] if l.startswith("ACT_") and l[4:] in ENEMY_TYPES]
+            types = [ENEMY_ALIAS.get(l[4:], l[4:]) for l in o["links"] if l.startswith("ACT_")]
+            types = [t for t in types if t in ENEMY_TYPES]
             points = sum(1 for l in o["links"] if re.search(r"Spawn(Alt|Init)\d", l))
             n = max(min(max(points, 2), 5), len(types))
-            if types and all(t == "SandScarabe" for t in types):
+            if types and all(t in BOSSES for t in types):
+                n = len(types)  # one boss
+            elif types and all(t == "SandScarabe" for t in types):
                 n = max(n, 3 * len(types))
             a.set_editor_property("spawn_types", types)
             a.set_editor_property("spawn_count", n)

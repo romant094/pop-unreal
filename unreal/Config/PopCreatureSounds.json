@@ -270,5 +270,39 @@
    "/Game/Pop/Sound/english/indian_1/000f0061",
    "/Game/Pop/Sound/english/indian_1/000f0060"
   ]
+ },
+ "Vizier": {
+  "attack": [
+   "/Game/Pop/Sound/vizier_3/000501b7",
+   "/Game/Pop/Sound/vizier_1/000501b8",
+   "/Game/Pop/Sound/vizier_1/000501b6",
+   "/Game/Pop/Sound/vizier_1/000501b3",
+   "/Game/Pop/Sound/vizier_3/000501b0",
+   "/Game/Pop/Sound/vizier_3/000501b2",
+   "/Game/Pop/Sound/vizier_7/000501c4",
+   "/Game/Pop/Sound/vizier_1/000501b1"
+  ],
+  "hurt": [
+   "/Game/Pop/Sound/vizier_2/000501ae",
+   "/Game/Pop/Sound/vizier_1/000501b5",
+   "/Game/Pop/Sound/vizier_2/000501a9",
+   "/Game/Pop/Sound/vizier_2/000501a8",
+   "/Game/Pop/Sound/vizier_3/000501bb",
+   "/Game/Pop/Sound/vizier_1/000501b9",
+   "/Game/Pop/Sound/vizier_2/000501ac",
+   "/Game/Pop/Sound/vizier_2/000501aa"
+  ],
+  "death": [
+   "/Game/Pop/Sound/vizier_3/000501b4",
+   "/Game/Pop/Sound/vizier_2/000501ad",
+   "/Game/Pop/Sound/vizier_1/000501bc",
+   "/Game/Pop/Sound/vizier_2/000501ab",
+   "/Game/Pop/Sound/vizier_6/000501c3",
+   "/Game/Pop/Sound/vizier_3/000501af",
+   "/Game/Pop/Sound/vizier_1/000501ba",
+   "/Game/Pop/Sound/vizier_7/000501c5",
+   "/Game/Pop/Sound/vizier_7/000501c1",
+   "/Game/Pop/Sound/vizier_6/000501c2"
+  ]
  }
 }

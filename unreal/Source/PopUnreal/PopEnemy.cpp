@@ -23,7 +23,8 @@ namespace
 	// Enemy types released by the level spawners (links ACT_<type>). Speeds from the clips' root motion; health and
 	// damage scale with the creature's size / rank; damage tuned so two attackers (attack tokens) take ~10 s to
 	// kill a Prince who does not defend (the original values live in AI scripts not decoded yet).
-	struct FPopEnemyType { const TCHAR* Name; float Health, Damage, Speed; int32 AttackA, AttackB; float Radius, Half; bool bFlying; };
+	struct FPopEnemyType { const TCHAR* Name; float Health, Damage, Speed; int32 AttackA, AttackB; float Radius, Half; bool bFlying;
+		int32 Hurt = 23, Down = 7, Block = -1; bool bBoss = false; };
 	const FPopEnemyType EnemyTypes[] = {
 		{TEXT("SandMan_01"), 60.f, 8.f, 188.f, 50, 120, 38.f, 92.f, false},
 		{TEXT("SandMan_02"), 60.f, 8.f, 188.f, 50, 120, 38.f, 92.f, false},
@@ -39,6 +40,8 @@ namespace
 		{TEXT("IndianGuard_01"), 70.f, 9.f, 300.f, 120, 120, 38.f, 92.f, false},
 		{TEXT("SandScarabe"), 10.f, 3.f, 96.f, -1, -1, 20.f, 20.f, false},   // swarm: bites on contact
 		{TEXT("SandBird_01"), 30.f, 6.f, 200.f, 1, 1, 30.f, 40.f, true},     // flies, dives at the Prince
+		// boss (AI Vizier_Boss): attacks 24 / 25 (Fight_Attack_Close), stun 43 as hit reaction, death 45, defend 35
+		{TEXT("Vizier"), 400.f, 15.f, 150.f, 24, 25, 40.f, 95.f, false, 43, 45, 35, true},
 	};
 }
 
@@ -74,6 +77,10 @@ void APopEnemy::BeginPlay()
 			AttackDamage = T.Damage;
 			AttackA = T.AttackA;
 			AttackB = T.AttackB;
+			HurtClip = T.Hurt;
+			DownClip = T.Down;
+			BlockClip = T.Block;
+			bBoss = T.bBoss;
 			bFlying = T.bFlying;
 			GetCharacterMovement()->MaxWalkSpeed = T.Speed;
 			GetCharacterMovement()->MaxFlySpeed = T.Speed;
@@ -156,6 +163,14 @@ float APopEnemy::TakeDamage(float Damage, const FDamageEvent& Event, AController
 		SetLifeSpan(0.1f);
 		return Damage;
 	}
+	// defend (Vizier_Boss_bhv_Fight_Defend, clip 35): frontal hits are parried half of the time while not attacking
+	if (BlockClip >= 0 && Causer && State != EPopEnemyState::Attack && FMath::FRand() < 0.5f &&
+		FVector::DotProduct(GetActorForwardVector(), (Causer->GetActorLocation() - GetActorLocation()).GetSafeNormal2D()) > 0.3f)
+	{
+		SetState(EPopEnemyState::Hurt, BlockClip);
+		UE_LOG(LogTemp, Display, TEXT("PopEnemy %s blocks"), *GetName());
+		return 0.f;
+	}
 	Health -= Damage;
 	if (Causer)
 	{
@@ -166,11 +181,11 @@ float APopEnemy::TakeDamage(float Damage, const FDamageEvent& Event, AController
 	{
 		Health = 0.f;
 		GetCharacterMovement()->StopMovementImmediately();
-		SetState(EPopEnemyState::Downed, ClipDown);
+		SetState(EPopEnemyState::Downed, DownClip);
 	}
 	else
 	{
-		SetState(EPopEnemyState::Hurt, ClipHurt);
+		SetState(EPopEnemyState::Hurt, HurtClip);
 	}
 	return Damage;
 }
@@ -308,7 +323,7 @@ void APopEnemy::Tick(float Dt)
 		}
 		break;
 	case EPopEnemyState::Downed:
-		if (StateTime >= DownedTime)
+		if (StateTime >= DownedTime && !bBoss) // a defeated boss stays down
 		{
 			Health = MaxHealth * 0.5f; // not stabbed: the sand reforms the creature
 			SetState(EPopEnemyState::Chase);
