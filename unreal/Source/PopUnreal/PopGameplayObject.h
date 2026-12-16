@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud, FallingGround, CutZone, ScriptedEvent };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock, Fountain, SandCloud, FallingGround, CutZone, ScriptedEvent, Volley };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor
@@ -50,6 +50,11 @@ public:
 	/** Scripted event (GenericScriptedEvent / sector trigger): play the recorded clip of every linked scene object
 	(SkeletalMeshActor tagged "scene:<link>", "clip:<act>") and switch the collision of its pieces off. */
 	void PlayScene();
+	/** Volley (AI PR01_060_ArrowsHail): target point (cm), start distance (cm), spread (cm), projectile mesh. */
+	UPROPERTY(EditAnywhere, Category = "Pop") FVector VolleyTarget = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, Category = "Pop") float VolleyDistance = 10000.f;
+	UPROPERTY(EditAnywhere, Category = "Pop") float VolleySpread = 0.f;
+	UPROPERTY(EditAnywhere, Category = "Pop") FString ProjectileMesh;
 	/** Falling ground: seconds of shaking before a touched group falls. */
 	UPROPERTY(EditAnywhere, Category = "Pop") float ShakeTime = 0.8f;
 
@@ -99,6 +104,10 @@ private:
 	TArray<FFallPiece> FallPieces;
 	TArray<FFallGroup> FallGroups;
 	void FallingTick(float Dt);
+	struct FShot { TWeakObjectPtr<AActor> Actor; FVector From, To; float T = 0.f; };
+	TArray<FShot> Shots;
+	float NextShot = 0.f;
+	void VolleyTick(float Dt);
 	void InitFalling();
 	FVector PushOffset = FVector::ZeroVector;
 	bool bPoleValid = false;

@@ -2,6 +2,9 @@
 
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraActor.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -122,6 +125,9 @@ void APopGameplayObject::Tick(float Dt)
 	{
 	case EPopObjectKind::FallingGround:
 		FallingTick(Dt);
+		break;
+	case EPopObjectKind::Volley:
+		VolleyTick(Dt);
 		break;
 	case EPopObjectKind::Spikes:
 	{
@@ -526,8 +532,8 @@ void APopGameplayObject::PlayCuts()
 	{
 		return;
 	}
-	struct FShot { TWeakObjectPtr<AActor> Cam; float Len; };
-	TArray<FShot> Shots;
+	struct FCutShot { TWeakObjectPtr<AActor> Cam; float Len; };
+	TArray<FCutShot> CutList;
 	for (const FString& N : CutShots)
 	{
 		const FName Tag(*(TEXT("cam:") + N));
@@ -540,20 +546,20 @@ void APopGameplayObject::PlayCuts()
 				const FString S = T.ToString();
 				if (S.StartsWith(TEXT("camdur:"))) Len = FCString::Atof(*S.Mid(7));
 			}
-			Shots.Add({*It, Len});
+			CutList.Add({*It, Len});
 			break;
 		}
 	}
-	if (Shots.IsEmpty())
+	if (CutList.IsEmpty())
 	{
 		return;
 	}
 	bPlaying = true;
 	APawn* Pawn = PC->GetPawn();
 	Pawn->DisableInput(PC);
-	UE_LOG(LogTemp, Display, TEXT("PopObject %s plays %d cut shot(s)"), *ObjectName, Shots.Num());
+	UE_LOG(LogTemp, Display, TEXT("PopObject %s plays %d cut shot(s)"), *ObjectName, CutList.Num());
 	float At = 0.f;
-	for (const FShot& Sh : Shots)
+	for (const FCutShot& Sh : CutList)
 	{
 		FTimerHandle H;
 		GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(PC, [PC, Sh]()
@@ -609,4 +615,55 @@ void APopGameplayObject::PlayScene()
 	}
 	UE_LOG(LogTemp, Display, TEXT("PopObject scripted event %s: %d scene object(s) play"), *ObjectName, N);
 	PlaySounds();
+}
+
+void APopGameplayObject::VolleyTick(float Dt)
+{
+	// PR01_060_ArrowsHail: a pool of 5 projectiles, one shot every 1 / rate s (Period), aimed at the target plus one of
+	// 4 offset patterns x spread, starting from the source side at the given distance; flight 4.5 s, arc 10 m
+	// (launch parameters 4.5 / 10.0 of the original call)
+	const APawn* P = UGameplayStatics::GetPlayerPawn(this, 0);
+	for (int32 I = Shots.Num() - 1; I >= 0; --I)
+	{
+		FShot& S = Shots[I];
+		S.T += Dt / 4.5f;
+		AActor* A = S.Actor.Get();
+		if (!A || S.T >= 1.f)
+		{
+			if (A) A->Destroy(); // explodes at the impact spot
+			Shots.RemoveAt(I);
+			continue;
+		}
+		const FVector Pos = FMath::Lerp(S.From, S.To, S.T) + FVector(0.f, 0.f, 1000.f * 4.f * S.T * (1.f - S.T));
+		const FVector Vel = (S.To - S.From) / 4.5f + FVector(0.f, 0.f, 1000.f * 4.f * (1.f - 2.f * S.T) / 4.5f);
+		A->SetActorLocationAndRotation(Pos, FRotationMatrix::MakeFromYZ(Vel.GetSafeNormal(), FVector::UpVector).Rotator());
+	}
+	NextShot -= Dt;
+	if (NextShot > 0.f || Shots.Num() >= 5 || !P || FVector::Dist(P->GetActorLocation(), VolleyTarget) > 15000.f)
+	{
+		return;
+	}
+	NextShot = Period;
+	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *ProjectileMesh, nullptr, LOAD_Quiet | LOAD_NoWarn);
+	if (!Mesh)
+	{
+		return;
+	}
+	static const FVector2D Pat[4][2] = {{{-1.f, 2.f}, {-1.5f, 3.f}}, {{1.f, 2.f}, {1.5f, 3.f}}, {{-1.f, -1.f}, {-1.5f, -2.f}}, {{1.f, -1.f}, {1.5f, -2.f}}};
+	const int32 K = FMath::RandRange(0, 3);
+	const FVector2D O = FMath::Lerp(Pat[K][0], Pat[K][1], FMath::FRand()) * VolleySpread;
+	const FVector Spot = VolleyTarget + FVector(O.X, -O.Y, 0.f); // Jade x, y -> UE x, -y
+	const FVector Dir = (GetActorLocation() - VolleyTarget).GetSafeNormal();
+	FVector From = Spot + Dir * VolleyDistance + FVector(0.f, 0.f, 100.f);
+	From.X = GetActorLocation().X; // the original takes the start's x from the source object
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AStaticMeshActor* A = GetWorld()->SpawnActor<AStaticMeshActor>(From, FRotator::ZeroRotator, SP))
+	{
+		A->SetMobility(EComponentMobility::Movable);
+		A->GetStaticMeshComponent()->SetStaticMesh(Mesh);
+		A->SetActorEnableCollision(false);
+		Shots.Add({A, From, Spot, 0.f});
+		UE_LOG(LogTemp, Display, TEXT("PopObject volley %s fires at %s"), *ObjectName, *Spot.ToCompactString());
+	}
 }

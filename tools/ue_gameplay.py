@@ -61,6 +61,10 @@ def log(msg):
 _TT = os.path.join(REPO, "extracted", "gameplay", "_trap_timings.json")
 TIMINGS = json.load(open(_TT)) if os.path.exists(_TT) else {}
 
+# scripted volleys (tools/volleys.py)
+_VO = os.path.join(REPO, "extracted", "gameplay", "_volleys.json")
+VOLLEYS = json.load(open(_VO)) if os.path.exists(_VO) else {}
+
 # users of the AI model IO_BreakableGround (crumbling floors / ledges): their links are the falling pieces
 _DUMP = os.path.join(REPO, "extracted", "ai", "dump", "_index.json")
 BREAK_GROUND = set(json.load(open(_DUMP))["IO_080013e3"]["users"]) if os.path.exists(_DUMP) else set()
@@ -75,6 +79,8 @@ def classify(o, maps):
     n, m = o["name"], o["model"]
     if m in ("GenericScriptedEvent", "Sector") and SCENES.intersection(o["links"]):
         return "SCRIPTED_EVENT", (400, 400, 300), ""
+    if n in VOLLEYS and VOLLEYS[n].get("target") and VOLLEYS[n].get("template"):
+        return "VOLLEY", (50, 50, 50), ""
     if n in BREAK_GROUND:
         return "FALLING_GROUND", (50, 50, 50), ""
     if m == "Portal":
@@ -182,6 +188,13 @@ def apply(world, maps):
                 a.set_editor_property("period", tt["period"])
             a.set_editor_property("phase", tt["phase"])
             counts["timed"] = counts.get("timed", 0) + 1
+        if kind == "VOLLEY":
+            vo = VOLLEYS[o["name"]]
+            a.set_editor_property("volley_target", ue_loc(vo["target"]))
+            a.set_editor_property("volley_distance", vo["distance"] * 100)
+            a.set_editor_property("volley_spread", vo["spread"] * 100)
+            a.set_editor_property("period", 1.0 / max(vo["rate"], 0.01))
+            a.set_editor_property("projectile_mesh", f"/Game/Pop/FX/{vo['template']}/SM_{vo['template']}.SM_{vo['template']}")
         if kind == "TUTORIAL":
             a.set_editor_property("hint", target)
         else:
