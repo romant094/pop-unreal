@@ -59,7 +59,8 @@ def creatures(sounds):
 
 
 PRINCE = {"hit": [0x030024], "block": [0x030040], "fight": [0x06007F], "attack_voice": [0x030109],
-          "death": [0x0F0043, 0x0F0011], "push": [0x0F0018]}
+          "death": [0x0F0043, 0x0F0011], "push": [0x0F0018],
+          "slowmo": [0x0E0009]}  # Bhv_BeforeMainTrack / Bhv_FastForward: start / end of the slow-time power
 
 
 def prince_sounds(sounds):

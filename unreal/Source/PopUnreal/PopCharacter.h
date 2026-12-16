@@ -34,6 +34,12 @@ public:
 	class UPopHud* GetHud() const { return Hud; }
 	/** Prince sounds from his AI code: hit, block, attack_voice, death, push (PopPrinceSounds.json). */
 	void PlayPrinceSound(const TCHAR* Kind);
+	/** Dagger power "slow time" (Prince_Bhv_BeforeMainTrack): one sand tank, time factor ramps 2/s down to 0.4,
+	at most 10 s, then back up; the Prince keeps his own speed. */
+	void SlowMotionPressed();
+	void SlowMotionTick(float RealDt);
+	bool bSlowMo = false;
+	float SlowFactor = 1.f, SlowTime = 0.f;
 
 	/** Copy the per-user Controls settings (UPopControlSettings) into the tuning values below. */
 	void ApplyControlSettings();
@@ -76,6 +82,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> PauseAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> RollAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> RewindAction;
+	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> SlowMotionAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> AttackAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> BlockAction;
 	UPROPERTY(EditAnywhere, Category = "Pop|Input") TObjectPtr<UInputAction> DaggerAction;

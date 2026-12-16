@@ -93,6 +93,7 @@ void APopCharacter::LoadDefaultInputAssets()
 	Load(PauseAction, TEXT("/Game/Pop/Input/IA_Pause.IA_Pause"));
 	Load(RollAction, TEXT("/Game/Pop/Input/IA_Roll.IA_Roll"));
 	Load(RewindAction, TEXT("/Game/Pop/Input/IA_Rewind.IA_Rewind"));
+	Load(SlowMotionAction, TEXT("/Game/Pop/Input/IA_SlowMotion.IA_SlowMotion"));
 	Load(AttackAction, TEXT("/Game/Pop/Input/IA_Attack.IA_Attack"));
 	Load(BlockAction, TEXT("/Game/Pop/Input/IA_Block.IA_Block"));
 	Load(DaggerAction, TEXT("/Game/Pop/Input/IA_Vault.IA_Vault")); // Triangle: vault / dagger power
@@ -245,6 +246,8 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		{6.f, {0.f, -1.f}, TEXT("pull")}, {6.2f, {0.f, 0.f}, TEXT("unblock")}, {7.5f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase FountainTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.2f, {0.f, 0.f}, TEXT("dagger")}, {3.2f, {0.f, 0.7f}, TEXT("walk")},
 		{3.8f, {0.f, 0.f}, TEXT("dagger")}, {5.f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase SlowTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.5f, {0.f, 0.f}, TEXT("slowmo")}, {8.f, {0.f, 0.6f}, TEXT("walk")},
+		{14.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase BeamTest[] = {{1.5f, {0.f, 0.f}, TEXT("idle")}, {6.f, {0.f, 1.f}, TEXT("walk")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
@@ -264,6 +267,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			: ParkourScenario == TEXT("rope") ? TArrayView<const FPhase>(RopeTest)
 			: ParkourScenario == TEXT("beam") ? TArrayView<const FPhase>(BeamTest)
 			: ParkourScenario == TEXT("push") ? TArrayView<const FPhase>(PushTest)
+			: ParkourScenario == TEXT("slowmo") ? TArrayView<const FPhase>(SlowTest)
 			: ParkourScenario == TEXT("fountain") ? TArrayView<const FPhase>(FountainTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
@@ -293,6 +297,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 				else if (N == TEXT("dagger")) DaggerPressed();
 				else if (N == TEXT("block")) BlockStarted();
 				else if (N == TEXT("unblock")) BlockCompleted();
+				else if (N == TEXT("slowmo")) SlowMotionPressed();
 			}
 			if (bParkourTest && I != LastPhase && FCString::Strcmp(Cur->Name, TEXT("drop")) == 0)
 			{
@@ -421,6 +426,7 @@ void APopCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 		EIC->BindAction(RewindAction, ETriggerEvent::Started, this, &APopCharacter::RewindStarted);
 		EIC->BindAction(RewindAction, ETriggerEvent::Completed, this, &APopCharacter::RewindCompleted);
 	}
+	if (SlowMotionAction) EIC->BindAction(SlowMotionAction, ETriggerEvent::Started, this, &APopCharacter::SlowMotionPressed);
 	if (AttackAction) EIC->BindAction(AttackAction, ETriggerEvent::Started, this, &APopCharacter::AttackPressed);
 	if (DaggerAction) EIC->BindAction(DaggerAction, ETriggerEvent::Started, this, &APopCharacter::DaggerPressed);
 	if (BlockAction)
@@ -833,6 +839,7 @@ void APopCharacter::Tick(float DeltaSeconds)
 	}
 	CombatTick(DeltaSeconds);
 	FootstepTick(DeltaSeconds);
+	SlowMotionTick(DeltaSeconds); // global dilation x the Prince's custom dilation = 1: this is real time
 	// fall damage: a fall of more than 8 m kills (rewind can undo it); falling for 6 s means out of the world
 	if (GetCharacterMovement()->IsFalling() && !bDead)
 	{
@@ -997,4 +1004,43 @@ void APopCharacter::PlayPrinceSound(const TCHAR* Kind)
 		UGameplayStatics::PlaySoundAtLocation(this, Snd, GetActorLocation(), 0.9f, FMath::FRandRange(0.97f, 1.03f));
 		if (bAutoTest) UE_LOG(LogTemp, Display, TEXT("PopCombat sound %s %s"), Kind, *Path);
 	}
+}
+
+void APopCharacter::SlowMotionPressed()
+{
+	UPopRewindSubsystem* RS = GetWorld()->GetSubsystem<UPopRewindSubsystem>();
+	if (bSlowMo || bDead || !RS || RS->SandTanks <= 0 || RS->IsRewinding())
+	{
+		return;
+	}
+	RS->SandTanks--;
+	bSlowMo = true;
+	SlowTime = 0.f;
+	PlayPrinceSound(TEXT("slowmo"));
+	UE_LOG(LogTemp, Display, TEXT("PopRewind slow motion on (sand tanks %d)"), RS->SandTanks);
+}
+
+void APopCharacter::SlowMotionTick(float RealDt)
+{
+	if (!bSlowMo && SlowFactor >= 1.f)
+	{
+		return;
+	}
+	if (bSlowMo)
+	{
+		SlowTime += RealDt;
+		SlowFactor = FMath::Max(SlowFactor - 2.f * RealDt, 0.4f);
+		if (SlowTime >= 10.f || bDead)
+		{
+			bSlowMo = false;
+			PlayPrinceSound(TEXT("slowmo"));
+			UE_LOG(LogTemp, Display, TEXT("PopRewind slow motion off"));
+		}
+	}
+	else
+	{
+		SlowFactor = FMath::Min(SlowFactor + 2.f * RealDt, 1.f);
+	}
+	UGameplayStatics::SetGlobalTimeDilation(this, SlowFactor);
+	CustomTimeDilation = 1.f / SlowFactor; // the Prince moves at his normal speed
 }

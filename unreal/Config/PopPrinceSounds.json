@@ -22,5 +22,8 @@
  ],
  "push": [
   "/Game/Pop/Sound/english/voonopr1/000f0017"
+ ],
+ "slowmo": [
+  "/Game/Pop/Sound/menu1/000e0012"
  ]
 }
