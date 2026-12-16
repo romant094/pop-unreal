@@ -5,8 +5,9 @@
 2. Emitters: for every map /Game/Maps/<world> with extracted/sound/map/<world>.json, an AmbientSound actor (tag
    "pop_audio", outliner folder PopAudio, replaced on every run) at each object whose instance sound has a WAV,
    auto-activate off: the game starts these sounds from scripts (gameplay, task 3.5); the actor keeps the object
-   name and Dare id. Banks in LOOP_BANKS (environment loops) auto-activate and loop. Sounds that are bank events
-   without an extracted WAV are not placed yet (event -> resource resolution is a known gap).
+   name and Dare id (+ tag "snd:<object>": gameplay objects play it when a door opens, a lever / plate / breakable
+   acts). Banks in LOOP_BANKS (environment loops) auto-activate and loop. Bank events are resolved to WAVs by
+   tools/sound_resolve.py (run it after sound_map.py).
 Jade metres Z-up -> UE cm (100x, -100y, 100z).
 
 Usage (headless, via tools/ue_run.sh): ue_audio.py [--no-import] [--x48] [WORLD ...]
@@ -92,7 +93,7 @@ def place(world, index):
                 continue
             a = eas.spawn_actor_from_class(unreal.AmbientSound, ue_pos(o["position"]))
             a.set_actor_label(f"SND_{o['object']}_{sid}")
-            a.tags = [TAG, sid]
+            a.tags = [TAG, sid, "snd:" + o["object"]]  # APopGameplayObject plays "snd:<its name>" when it acts
             a.set_folder_path("PopAudio")
             c = a.get_component_by_class(unreal.AudioComponent)
             c.set_editor_property("sound", wave)

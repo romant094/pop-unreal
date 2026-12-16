@@ -1,6 +1,8 @@
 #include "PopGameplayObject.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
+#include "Sound/AmbientSound.h"
 #include "Engine/DamageEvents.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -161,6 +163,7 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 		{
 			bUsed = true;
 			SetDrivenOffset(FVector(0.f, 0.f, -5.f), FRotator::ZeroRotator);
+			PlaySounds();
 			Activate(P);
 		}
 		break;
@@ -227,9 +230,29 @@ void APopGameplayObject::Activate(AActor* By)
 			if (It->Kind == EPopObjectKind::Door)
 			{
 				It->bOpening = true;
+				It->PlaySounds();
 				UE_LOG(LogTemp, Display, TEXT("PopObject door %s opens"), *It->ObjectName);
 			}
 		}
+	}
+}
+
+void APopGameplayObject::PlaySounds()
+{
+	// the object's own sounds from the game data (AmbientSound actors tagged "snd:<ObjectName>", tools/ue_audio.py)
+	const FName Tag(*(TEXT("snd:") + ObjectName));
+	int32 N = 0;
+	for (TActorIterator<AAmbientSound> It(GetWorld()); It; ++It)
+	{
+		if (It->Tags.Contains(Tag))
+		{
+			It->GetAudioComponent()->Play();
+			++N;
+		}
+	}
+	if (N)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PopObject %s plays %d sound(s)"), *ObjectName, N);
 	}
 }
 
@@ -260,6 +283,7 @@ bool APopGameplayObject::Interact(AActor* By)
 	}
 	bUsed = true;
 	SetDrivenOffset(FVector::ZeroVector, FRotator(0.f, 90.f, 0.f));
+	PlaySounds();
 	Activate(By);
 	return true;
 }
@@ -272,6 +296,7 @@ float APopGameplayObject::TakeDamage(float DamageAmount, const FDamageEvent& Eve
 	}
 	bUsed = true;
 	UE_LOG(LogTemp, Display, TEXT("PopObject %s broken"), *ObjectName);
+	PlaySounds();
 	for (TWeakObjectPtr<AActor>& A : Driven)
 	{
 		if (A.IsValid())

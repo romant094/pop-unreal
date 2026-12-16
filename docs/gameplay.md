@@ -52,4 +52,4 @@ in-engine screenshots. `POP_TEST` selects the scenario:
   prompts and cut-scene cameras are not implemented.
 - Slow motion and other dagger powers; sand pickups; push / pull blocks (ActKitPushPull clips exist); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
 - Enemies: 14 types from the spawners' `ACT_<character>` links (sand creatures, guards, scarab swarm, flying sand bird), shared kit layout (idle 000, walk 001, run 003, attacks 050 / 120, hit 023, death 007); health / damage are estimates (the original values are in undecoded AI scripts); at most two attack at once (attack tokens). Spawn count = the spawner's spawn points (2–5). Bosses (Vizier, Sand King fight script) and enemy special moves are not ported.
-- Sound events (684 bank events) are not resolved to resources, so most object sounds are missing.
+- Sounds: object sounds are resolved and placed (843 of 888); doors, levers, plates and breakables play theirs. Character sounds (Prince / enemy footsteps, sword, voices) are triggered by animation events in the original (AI functions inside track lists) and are not wired yet; random groups play their first variant.

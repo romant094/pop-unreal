@@ -49,6 +49,8 @@ public:
 
 	/** Pole / climbable segment (valid after BeginPlay). */
 	bool GetPoleSegment(FVector& A, FVector& B) const;
+	/** Play the object's sounds from the game data (door opens, lever, plate, breakable). */
+	void PlaySounds();
 	/** Rope: swing the visual about its anchor (SegB). */
 	void SetPivotRotation(const FVector& Pivot, const FQuat& Q);
 
