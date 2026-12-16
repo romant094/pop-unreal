@@ -9,7 +9,9 @@ Masters (created once, /Game/Pop/Materials/; rebuilt when VERSION changes):
   M_Pop_Subtract    sub, approximated with Modulate: dest * (1 - colour * alpha)
   Parameters: BaseTexture, Tint (untextured meshes use grey), VertexColorScale (2.0: Jade vertex colours are
   0x80 = full bright), FullLight (Jade colour op "full light": vertex colours ignored), AlphaCutoff (masked),
-  BakedLight (0..1, default 1).
+  BakedLight (0..1, default 1), scaled by MPC_PopRender.BakedMix on lit masters (v6: hybrid with Lumen).
+  Lit masters (opaque, masked) also derive a surface from the texture: light parallax (BumpOffset on luminance),
+  normal from the luminance gradient, roughness 0.95..0.7 and cavity AO from luminance, specular 0.3.
   Shading: baked = texture * vertex colour * VertexColorScale (the original game's look, from the per-instance
   RLI colours in COLOR_0). Emissive = baked * BakedLight, BaseColor = texture * (1 - BakedLight): BakedLight 1 shows
   the original lighting regardless of scene lights; 0 gives a plain lit material for Lumen (task 2.4).
@@ -45,7 +47,7 @@ MODES = {"OPAQUE": ("M_Pop_Opaque", unreal.BlendMode.BLEND_OPAQUE),
 # Jade blend (glTF extras jade_blend) -> master; the rest of the alpha blends are plain translucency
 BLEND_MASTER = {"add": "ADD", "glow": "ADD", "sub": "SUB"}
 FULL_LIGHT = 4  # Jade colour op: ignore vertex lighting
-VERSION = "pop-master-v5"  # bump to rebuild the masters
+VERSION = "pop-master-v7"  # bump to rebuild the masters
 
 
 def log(msg):
@@ -61,6 +63,58 @@ def expr(m, cls, x, y, **props):
     for k, v in props.items():
         e.set_editor_property(k, v)
     return e
+
+
+MPC_PATH = f"{MAT_DIR}/MPC_PopRender"
+# render-wide switches (one place, no material rebuild): BakedMix = share of the game's baked vertex light kept as
+# emissive on level surfaces (the rest is lit by Lumen GI + the game's lights); NormalStrength / Parallax = the
+# texture-derived relief (kept low: the textures are 128..512 px with painted-in light)
+MPC_DEFAULTS = {"BakedMix": 0.55, "NormalStrength": 2.0, "Parallax": 0.008}
+
+
+def render_collection():
+    if EAS.does_asset_exist(MPC_PATH):
+        mpc = unreal.load_asset(MPC_PATH)
+    else:
+        mpc = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "MPC_PopRender", MAT_DIR, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    # keep existing parameters (their ids are what the masters reference); add missing ones only
+    params = list(mpc.get_editor_property("scalar_parameters"))
+    have = {str(p.get_editor_property("parameter_name")) for p in params}
+    if all(k in have for k in MPC_DEFAULTS):
+        return mpc
+    for k, v in MPC_DEFAULTS.items():
+        if k in have:
+            continue
+        p = unreal.CollectionScalarParameter()
+        p.set_editor_property("parameter_name", k)
+        p.set_editor_property("default_value", v)
+        params.append(p)
+    mpc.set_editor_property("scalar_parameters", params)
+    EAS.save_loaded_asset(mpc)
+    return mpc
+
+
+def mpc_param(m, mpc, name, x, y):
+    e = expr(m, unreal.MaterialExpressionCollectionParameter, x, y)
+    e.set_editor_property("collection", mpc)
+    e.set_editor_property("parameter_name", name)
+    return e
+
+
+def lum(m, src, x, y):
+    w = expr(m, unreal.MaterialExpressionConstant3Vector, x - 150, y + 60, constant=unreal.LinearColor(0.3, 0.59, 0.11, 1))
+    d = expr(m, unreal.MaterialExpressionDotProduct, x, y)
+    MEL.connect_material_expressions(src, "RGB", d, "A")
+    MEL.connect_material_expressions(w, "", d, "B")
+    return d
+
+
+def tex_sample(m, white, uv, x, y):
+    t = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, x, y, parameter_name="BaseTexture", texture=white)
+    if uv is not None:
+        MEL.connect_material_expressions(uv, "", t, "UVs")
+    return t
 
 
 def build_master(name, blend):
@@ -80,7 +134,17 @@ def build_master(name, blend):
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 
     white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
-    tex = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 0, parameter_name="BaseTexture", texture=white)
+    mpc = render_collection()
+    uv = None
+    if not unlit:
+        # light parallax: height = texture luminance at the base UV, BumpOffset shifts the UV toward the viewer
+        h_tex = tex_sample(m, white, None, -2100, -600)
+        h = lum(m, h_tex, -1850, -600)
+        bump = expr(m, unreal.MaterialExpressionBumpOffset, -1650, -600)
+        MEL.connect_material_expressions(h, "", bump, "Height")
+        MEL.connect_material_expressions(mpc_param(m, mpc, "Parallax", -1850, -450), "", bump, "HeightRatioInput")
+        uv = bump
+    tex = tex_sample(m, white, uv, -900, 0)
     tint = expr(m, unreal.MaterialExpressionVectorParameter, -900, 300, parameter_name="Tint",
                 default_value=unreal.LinearColor(1, 1, 1, 1))
     albedo = expr(m, unreal.MaterialExpressionMultiply, -600, 100)
@@ -103,7 +167,11 @@ def build_master(name, blend):
     MEL.connect_material_expressions(albedo, "", baked, "A")
     MEL.connect_material_expressions(light, "", baked, "B")
 
-    bl = expr(m, unreal.MaterialExpressionScalarParameter, -600, 800, parameter_name="BakedLight", default_value=1.0)
+    bl0 = expr(m, unreal.MaterialExpressionScalarParameter, -800, 800, parameter_name="BakedLight", default_value=1.0)
+    bl = expr(m, unreal.MaterialExpressionMultiply, -600, 800)
+    MEL.connect_material_expressions(bl0, "", bl, "A")
+    MEL.connect_material_expressions(mpc_param(m, mpc, "BakedMix", -800, 900) if not unlit else
+                                     expr(m, unreal.MaterialExpressionConstant, -800, 900, r=1.0), "", bl, "B")
     emis = expr(m, unreal.MaterialExpressionMultiply, -150, 300)
     MEL.connect_material_expressions(baked, "", emis, "A")
     MEL.connect_material_expressions(bl, "", emis, "B")
@@ -131,10 +199,57 @@ def build_master(name, blend):
     else:
         MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
         MEL.connect_material_property(emis, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    rough = expr(m, unreal.MaterialExpressionConstant, -150, 600, r=1.0)
-    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    spec = expr(m, unreal.MaterialExpressionConstant, -150, 700, r=0.0)  # the original has no specular
-    MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    if unlit:
+        rough = expr(m, unreal.MaterialExpressionConstant, -150, 600, r=1.0)
+        MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        spec = expr(m, unreal.MaterialExpressionConstant, -150, 700, r=0.0)  # the original has no specular
+        MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    else:
+        # surface from the texture itself (no new art): height = luminance; normal from its gradient (two extra
+        # samples one texel step away), roughness 0.95 (dark, crevices) .. 0.7 (bright, worn tops), cavity AO
+        h0 = lum(m, tex, -650, 1100)
+        step = 1.0 / 512.0
+        grads = []
+        for i, off in enumerate(((step, 0.0), (0.0, step))):
+            c = expr(m, unreal.MaterialExpressionConstant2Vector, -1650, 1200 + 200 * i, r=off[0], g=off[1])
+            a = expr(m, unreal.MaterialExpressionAdd, -1450, 1200 + 200 * i)
+            MEL.connect_material_expressions(uv, "", a, "A")
+            MEL.connect_material_expressions(c, "", a, "B")
+            t = tex_sample(m, white, a, -1250, 1200 + 200 * i)
+            hi = lum(m, t, -950, 1200 + 200 * i)
+            g = expr(m, unreal.MaterialExpressionSubtract, -750, 1200 + 200 * i)
+            MEL.connect_material_expressions(h0, "", g, "A")
+            MEL.connect_material_expressions(hi, "", g, "B")
+            ks = expr(m, unreal.MaterialExpressionMultiply, -600, 1200 + 200 * i)
+            MEL.connect_material_expressions(g, "", ks, "A")
+            MEL.connect_material_expressions(mpc_param(m, mpc, "NormalStrength", -800, 1300 + 200 * i), "", ks, "B")
+            grads.append(ks)
+        xy = expr(m, unreal.MaterialExpressionAppendVector, -450, 1250)
+        MEL.connect_material_expressions(grads[0], "", xy, "A")
+        MEL.connect_material_expressions(grads[1], "", xy, "B")
+        xyz = expr(m, unreal.MaterialExpressionAppendVector, -300, 1250)
+        MEL.connect_material_expressions(xy, "", xyz, "A")
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -450, 1400, r=1.0), "", xyz, "B")
+        nrm = expr(m, unreal.MaterialExpressionNormalize, -150, 1250)
+        MEL.connect_material_expressions(xyz, "", nrm, "")
+        MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
+        rough = expr(m, unreal.MaterialExpressionLinearInterpolate, -150, 600)
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -350, 600, r=0.95), "", rough, "A")
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -350, 650, r=0.7), "", rough, "B")
+        MEL.connect_material_expressions(h0, "", rough, "Alpha")
+        MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        spec = expr(m, unreal.MaterialExpressionConstant, -150, 700, r=0.3)
+        MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+        ao = expr(m, unreal.MaterialExpressionLinearInterpolate, -150, 900)
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -350, 900, r=0.6), "", ao, "A")
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -350, 950, r=1.0), "", ao, "B")
+        sat = expr(m, unreal.MaterialExpressionSaturate, -350, 1000)
+        sc = expr(m, unreal.MaterialExpressionMultiply, -500, 1000)
+        MEL.connect_material_expressions(h0, "", sc, "A")
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionConstant, -650, 1000, r=2.0), "", sc, "B")
+        MEL.connect_material_expressions(sc, "", sat, "")
+        MEL.connect_material_expressions(sat, "", ao, "Alpha")
+        MEL.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     if blend == unreal.BlendMode.BLEND_MASKED:
         # mask = alpha + 0.5 - AlphaCutoff with clip 0.5: per-instance cutoff (the game's alpha test value)
         cut = expr(m, unreal.MaterialExpressionScalarParameter, -600, -300, parameter_name="AlphaCutoff", default_value=0.5)

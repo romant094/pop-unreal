@@ -87,3 +87,6 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 - 2026-12-16: 3.2: Prince clip meaning recovered from the AI dump (ACTActionSet(N) in Prince_Bhv_* = act_N), root motion of every clip in `tools/research/clip_motion.py`. Traversal moves the capsule procedurally (flying mode) and plays clips root-locked.
 
 - 2026-12-16: 3.4–3.6: combat, gameplay objects (from AI instance links), collision in all maps, seamless portals. `ue_collision.py` re-runs recognise collision actors by label (object paths are reused).
+
+## Visual upgrade (owner request, 2026-12-16)
+- A ✅ Lumen GI / reflections, hybrid baked + Lumen, texture-derived normal / roughness / AO / parallax, volumetric fog, god rays, post (ACES, bloom, AO). B ⏳ Nanite for levels, skin / cloth shading for characters, DOF in cut shots. Upscaler model and video pipeline: comparisons ready for the owner's choice, not applied.

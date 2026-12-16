@@ -32,6 +32,8 @@ AMBIENT_CUBEMAP = "/Engine/EngineResources/GrayLightTextureCube"
 AMBIENT_CUBE_RADIANCE = 0.773
 # Jade light convention: colour 0.5 = full white (vertex colours / lights are doubled, 0x80 = 1.0)
 JADE_LIGHT_SCALE = 2.0
+EXPOSURE_BIAS = float(os.environ.get("POP_EV_BIAS", "-0.5"))  # hybrid baked + Lumen is brighter than baked alone
+VOLFOG_K = float(os.environ.get("POP_VOLFOG_K", "0.6"))  # volumetric fog extinction scale
 
 
 def log(msg):
@@ -109,6 +111,13 @@ def apply_map(name):
         elif l["type"] == "direct":
             a = spawn(eas, unreal.DirectionalLight, ue_pos(l["position"]), ue_dir_rot(l["axis_z"]), label)
             setup_light(a.light_component, l, JADE_LIGHT_SCALE * math.pi * l["intensity"])
+            # the game's sun / moon: soft virtual shadows, light shafts (god rays) and volumetric scattering
+            dc = a.light_component
+            dc.set_editor_property("cast_shadows", True)
+            dc.set_editor_property("light_source_angle", 1.5)
+            dc.set_editor_property("enable_light_shaft_bloom", True)
+            dc.set_editor_property("bloom_scale", 0.15)
+            dc.set_editor_property("volumetric_scattering_intensity", 1.5)
             n["directional"] += 1
         elif l is amb:  # one sky light per map: uniform, colour of the map's object ambient
             a = spawn(eas, unreal.SkyLight, ue_pos(l["position"]), None, label)
@@ -132,6 +141,13 @@ def apply_map(name):
         c.set_editor_property("fog_height_falloff", 0.0001)
         c.set_editor_property("fog_max_opacity", 1.0)
         c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*f["color"], 1.0))
+        # volumetric fog from the same game fog (colour as albedo, a fraction of the density): light shafts of the
+        # game's lights through it; the distance part stays the exponential fog above
+        c.set_editor_property("enable_volumetric_fog", True)
+        c.set_editor_property("volumetric_fog_albedo", unreal.Color(*[int(255 * min(1.0, x)) for x in f["color"]], 255))
+        c.set_editor_property("volumetric_fog_extinction_scale", VOLFOG_K)
+        c.set_editor_property("volumetric_fog_scattering_distribution", 0.4)
+        c.set_editor_property("volumetric_fog_distance", min(f["end"] * 100, 6000.0))
         n["fog"] = 1
     ppv = spawn(eas, unreal.PostProcessVolume, unreal.Vector(0, 0, 0), None, "PP_PopExposure")
     ppv.set_editor_property("unbound", True)
@@ -139,7 +155,18 @@ def apply_map(name):
     for k, v in (("override_auto_exposure_method", True), ("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL),
                  ("override_auto_exposure_apply_physical_camera_exposure", True),
                  ("auto_exposure_apply_physical_camera_exposure", False),
-                 ("override_auto_exposure_bias", True), ("auto_exposure_bias", 0.0)):
+                 ("override_auto_exposure_bias", True), ("auto_exposure_bias", EXPOSURE_BIAS),
+                 # post (UE's filmic tonemapper = ACES fit): soft bloom on the game's glows, SSAO on top of Lumen
+                 ("override_bloom_intensity", True), ("bloom_intensity", 0.45),
+                 ("override_bloom_threshold", True), ("bloom_threshold", 1.0),
+                 ("override_ambient_occlusion_intensity", True), ("ambient_occlusion_intensity", 0.45),
+                 ("override_ambient_occlusion_radius", True), ("ambient_occlusion_radius", 120.0),
+                 ("override_dynamic_global_illumination_method", True),
+                 ("dynamic_global_illumination_method", unreal.DynamicGlobalIlluminationMethod.LUMEN),
+                 ("override_reflection_method", True), ("reflection_method", unreal.ReflectionMethod.LUMEN),
+                 ("override_lumen_final_gather_quality", True), ("lumen_final_gather_quality", 1.5),
+                 ("override_film_toe", True), ("film_toe", 0.55),
+                 ("override_vignette_intensity", True), ("vignette_intensity", 0.25)):
         pps.set_editor_property(k, v)
     ppv.set_editor_property("settings", pps)
     les.save_current_level()

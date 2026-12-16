@@ -71,3 +71,12 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 - Random groups (bank resource type 10): object sounds get one AmbientSound per variant (tag `rnd:<id>`), APopGameplayObject plays one at random; animation sounds use UPopSoundNotify with all variants (`PopSoundNotify.*`).
 - Type-11 bank events (16, all in prince.sb0) are bank-load commands naming another bank (Farah_0N, VVO__*, SEnuch*, Traps1, Menu1 ...): the target bank has no event with that id, so there is nothing to play.
 - Voice lines: 102 DistributedSoundBank objects register up to 60 lines each with the main actor under a bank number on init; the per-level manager scripts (GP11..GP81_Manager, Vizier, MagicFountain) play them with `t15845(bank, slot, mode, delay)` from functions reached through their state tables, not from trigger links. Their 540 voice sounds are placed (tag `snd:<bank object>`) but not triggered: the level manager logic is not ported (gap).
+
+### Visual upgrade, stage A (rendering of the existing assets)
+- Lumen GI + Lumen reflections, mesh distance fields, virtual shadow maps (`DefaultEngine.ini`).
+- Hybrid lighting: lit masters keep `MPC_PopRender.BakedMix` (0.55) of the game's baked vertex light as emissive, the rest is lit by Lumen + the game's lights (characters unchanged: BakedLight 0).
+- Surface from the texture itself (no new art): light parallax (BumpOffset on luminance), normal from the luminance gradient, roughness 0.95..0.7 and cavity AO from luminance, specular 0.3 (`ue_materials.py` v7; strengths in MPC_PopRender: NormalStrength 2, Parallax 0.008).
+- Game fog -> also volumetric fog (albedo = fog colour); the game's directional lights cast soft shadows (source angle 1.5°), light shafts and volumetric scattering (god rays).
+- Post (unbound volume): UE filmic tonemapper (ACES fit), bloom 0.45, SSAO 0.45, Lumen final gather 1.5, vignette 0.25, exposure bias −0.5 EV.
+- Before / after: `scratch/ue/upgrade/*_pair.png`, `before_after_A.png` (9101 after is from the room centre, its before is the overview).
+- Texture upscaler comparison for the owner's choice: `scratch/ue/upgrade/upscale_compare.png` (Real-ESRGAN x4plus, x4plus-anime, animevideov3, 4x-UltraSharp); not applied until chosen.
