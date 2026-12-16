@@ -11,6 +11,7 @@
 #include "PopEnemy.h"
 #include "PopGameInstance.h"
 #include "PopHud.h"
+#include "PopSave.h"
 #include "PopTutorial.h"
 #include "PopRewind.h"
 
@@ -207,6 +208,7 @@ void APopGameplayObject::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPr
 		break;
 	case EPopObjectKind::Checkpoint:
 		UE_LOG(LogTemp, Display, TEXT("PopObject checkpoint %s"), *ObjectName);
+		PopSave::SetRespawn(P);
 		break;
 	case EPopObjectKind::Spawner:
 		if (!bUsed)
@@ -328,6 +330,8 @@ bool APopGameplayObject::Interact(AActor* By)
 		{
 			P->Health = P->MaxHealth;
 			PlaySounds();
+			PopSave::Save(P);
+			if (P->GetHud()) P->GetHud()->ShowHint(FText::FromString(TEXT("Game saved")), 3.f);
 			UE_LOG(LogTemp, Display, TEXT("PopObject fountain %s: health restored"), *ObjectName);
 			return true;
 		}

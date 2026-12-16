@@ -17,4 +17,10 @@ public:
 	FRotator PendingControlRotation;
 	int32 SandTanks = -1;
 	float Health = -1.f;
+	// respawn point after death (last checkpoint / fountain, PopSave.h) and -PopContinue done
+	bool bHasRespawn = false;
+	FString RespawnMap;
+	FTransform RespawnTransform;
+	FRotator RespawnControlRotation;
+	bool bContinued = false;
 };

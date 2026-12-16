@@ -30,6 +30,7 @@
 #include "PopGameplayObject.h"
 #include "PopGameInstance.h"
 #include "PopHud.h"
+#include "PopSave.h"
 #include "PopRewind.h"
 #include "PopTraversal.h"
 #include "UserSettings/EnhancedInputUserSettings.h"
@@ -107,6 +108,10 @@ void APopCharacter::BeginPlay()
 	LoadSurfaces();
 	Health = MaxHealth;
 	bool bArrived = false;
+	if (PopSave::Continue(this))
+	{
+		return; // opening the saved map
+	}
 	if (UPopGameInstance* GI = Cast<UPopGameInstance>(GetGameInstance()); GI && GI->bHasPendingTransform)
 	{
 		// arrived through a portal: continue at the same world position
@@ -748,7 +753,7 @@ void APopCharacter::Die()
 	{
 		if (bDead)
 		{
-			UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+			PopSave::Respawn(this); // last checkpoint / fountain, else the map start
 		}
 	}), 3.f, false);
 }

@@ -15,6 +15,7 @@ and tuning (meshes, clips, collision, object placement and links), not the origi
 | Rewind (Dagger of Time) | `PopRewind.*` | — |
 | Combat, enemies | `PopEnemy.*` (type table), `PopCharacter.cpp` (combat part), `PopAnim.h` | Prince combat clips (AI function 057ccb6e), enemy clips by root motion, enemy types from spawner links |
 | Level objects (traps, doors, fountains: drink = full health, sand clouds: refill sand, falling ground: IO_BreakableGround managers shake and drop the touched group of their linked pieces, rewind restores them) | `PopGameplayObject.*` | `extracted/gameplay/<world>.json`: AI model, transform, links (instance vars) |
+| Saving | `PopSave.*` | fountains save (slot PopSave: map, place, health, sand), checkpoints / fountains = respawn point after death, `-PopContinue` (play.sh without a map) |
 | Map changes | `PopGameInstance.h`, portals | portals and their target maps; maps share world coordinates |
 | HUD, tutorial hints | `PopHud.*`, `PopTutorial.h` | Tutorial objects (AI model Tutorial: topic from the name, e.g. `TUT_VertWalling`); hint texts written for the port with the player's current buttons |
 | Footsteps, enemy voices | `PopCharacter.cpp` (FootstepTick), `PopEnemy.cpp` (PlayVoice) | `unreal/Config/PopSurfaces.json`, `PopCreatureSounds.json` (`tools/sound_tables.py`); surface physical materials by `ue_collision.py` |
@@ -47,13 +48,13 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 | `-PopParkourTest=objects` | Gym | breakable crate, plate opens linked door |
 | `-PopParkourTest=probe -PopTeleport=x,y,z,yaw` | any | run + jump from a given spot (level smoke tests, portals) |
 
-`tools/play.sh [MAP]` starts the game for a manual session (gamepad or keyboard/mouse).
+`tools/play.sh [MAP]` starts the game for a manual session (gamepad or keyboard/mouse); without MAP it continues from the last save.
 
 ## Known gaps
 
 - Trap timings: cycle time and start delay read from each trap's AI instance variables (`tools/trap_timings.py`, interpretation by trap type: last float = cycle, per-trap extra float = delay); motion patterns themselves are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
   cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI
   scripts); topics for moves the port lacks (vaulting over enemies, freeze) show no hint.
-- Slow motion and other dagger powers; saving at fountains; mirror light-beam puzzles (the mirrors can be pushed, beams are not simulated); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
+- Slow motion and other dagger powers; mirror light-beam puzzles (the mirrors can be pushed, beams are not simulated); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
 - Enemies: 14 types from the spawners' `ACT_<character>` links (sand creatures, guards, scarab swarm, flying sand bird), shared kit layout (idle 000, walk 001, run 003, attacks 050 / 120, hit 023, death 007); health / damage are estimates (the original values are in undecoded AI scripts); at most two attack at once (attack tokens). Spawn count = the spawner's spawn points (2–5). Bosses (Vizier, Sand King fight script) and enemy special moves are not ported.
 - Sounds: object sounds are resolved and placed (843 of 888); doors, levers, plates and breakables play theirs; random groups play their first variant. Prince footsteps / landings per walking surface (collision game material sound id → physical material → surface bank sw*, `tools/sound_tables.py`); enemy voices per type from their banks, split by length (attack / hurt / death) because the data has no names. Prince sword / voice sounds are chosen by AI code in the original and are not wired.
