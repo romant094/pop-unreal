@@ -52,9 +52,9 @@ Status: ✅ done · 🔶 partial · ⬜ not started
 
 | # | Task | Status |
 |---|---|---|
-| 4.1 | Audio: AI upsampling of 24 kHz sounds (AudioSR), denoise streams | ⬜ |
+| 4.1 | Audio: AI upsampling of 24 kHz sounds (AudioSR), denoise streams | 🟡 `tools/upsample_audio.py` (AudioSR basic, mps, venv scratch/venv/audiosr with pinned versions, padding to 5.12 s, one file at a time) → extracted/sound/wav_48k; running (~1485 files, ~6 h). Then re-import with ue_audio.py |
 | 4.2 | Music from `bonus/pop_soundtrack/` instead of in-game streams | ✅ 36 tracks → extracted/music (ffmpeg WAV 44.1 kHz), `tools/ue_music.py`: /Game/Pop/Music, one looping non-spatial music actor per map (238 maps) by zone → track table `tools/music_map.json` (chosen from area and track titles) |
-| 4.3 | Textures: AI upscale, PBR maps | ⬜ |
+| 4.3 | Textures: AI upscale, PBR maps | ✅ upscale: `tools/upscale_textures.sh` (Real-ESRGAN x4plus ncnn-vulkan, GPU) → extracted/textures_x4 (2065 level + 37 character textures, 0 failures), `tools/ue_textures_x4.py` re-imports them in place (2069/2069). PBR maps deliberately skipped: the look is baked lighting (emissive), auto-generated normals from albedo add artefacts; revisit with the Lumen mode |
 
 ## Log
 
