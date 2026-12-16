@@ -37,6 +37,7 @@ namespace PopTutorial
 		{TEXT("SandCloud"), TEXT("Absorbing sand fills your sand tanks.")},
 		{TEXT("Camera"), TEXT("Move the camera with the right stick or the mouse.")},
 		{TEXT("PrinceAndCamera"), TEXT("Move with the left stick; the right stick moves the camera.")},
+		{TEXT("PushPull"), TEXT("Hold {Block} next to a block to grab it, then push or pull with the stick.")},
 		{TEXT("SmashObject"), TEXT("Break objects with {Attack}.")},
 		{TEXT("Spikes"), TEXT("Spikes and blades hurt: time your moves.")},
 		{TEXT("SpikyPoles"), TEXT("Spikes and blades hurt: time your moves.")},

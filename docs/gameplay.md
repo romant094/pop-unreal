@@ -39,6 +39,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 | `-PopAutoTest` (default) | 0101_Entree | idle, stick 0.3 / 0.6 / 1.0 speeds, turn, jump |
 | `-PopMenuTest` | any | Controls menu opens, presets and rebinding change the key profile |
 | `-PopParkourTest=wallup / climb / side / hang / pole` | Gym | wall run up + fall back, hang + shimmy + climb, wall run along, low ledge, pole swing |
+| `-PopParkourTest=push` | Gym | Block next to a push block grabs it, push until it hits the spikes, pull back |
 | `-PopParkourTest=ladder / column / rope / beam` | Gym | ladder climb + climb out, column climb / slide / orbit / jump off, rope grab + swing + climb + jump off, beam balance walk |
 | `-PopParkourTest=rewind` | Gym | rewind returns the recorded path; no rewind without sand |
 | `-PopParkourTest=combat` | Gym | block, combos, downed enemy, dagger absorb |
@@ -51,7 +52,7 @@ in-engine screenshots. `POP_TEST` selects the scenario:
 
 - Trap timings and patterns are approximations; scripted events (rampart break, arrows, cannonballs) and cut-scene
   cameras are not implemented. Tutorial hints are this port's own texts (the original strings are chosen by AI
-  scripts); topics for moves the port lacks (push / pull, vaulting over enemies, freeze, water) show no hint.
-- Slow motion and other dagger powers; sand pickups; push / pull blocks (ActKitPushPull clips exist); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
+  scripts); topics for moves the port lacks (vaulting over enemies, freeze, water) show no hint.
+- Slow motion and other dagger powers; sand pickups; mirror light-beam puzzles (the mirrors can be pushed, beams are not simulated); ropes swing without rope physics (the mesh rotates rigidly about its anchor).
 - Enemies: 14 types from the spawners' `ACT_<character>` links (sand creatures, guards, scarab swarm, flying sand bird), shared kit layout (idle 000, walk 001, run 003, attacks 050 / 120, hit 023, death 007); health / damage are estimates (the original values are in undecoded AI scripts); at most two attack at once (attack tokens). Spawn count = the spawner's spawn points (2–5). Bosses (Vizier, Sand King fight script) and enemy special moves are not ported.
 - Sounds: object sounds are resolved and placed (843 of 888); doors, levers, plates and breakables play theirs; random groups play their first variant. Prince footsteps / landings per walking surface (collision game material sound id → physical material → surface bank sw*, `tools/sound_tables.py`); enemy voices per type from their banks, split by length (attack / hurt / death) because the data has no names. Prince sword / voice sounds are chosen by AI code in the original and are not wired.

@@ -59,6 +59,7 @@ void APopGameplayObject::BeginPlay()
 			if (!E.IsNearlyZero()) Bounds += FBox(O - E, O + E);
 		}
 	}
+	BlockBounds = Bounds;
 	if (Bounds.IsValid)
 	{
 		DoorHeight = FMath::Max(Bounds.GetSize().Z, 150.f);
@@ -249,6 +250,27 @@ void APopGameplayObject::Activate(AActor* By)
 			}
 		}
 	}
+}
+
+bool APopGameplayObject::TryMove(const FVector& Delta, const AActor* Ignore)
+{
+	if (!BlockBounds.IsValid)
+	{
+		return false;
+	}
+	const FBox B = GetBlockBounds().ShiftBy(Delta);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(PopPush), false, Ignore);
+	Q.AddIgnoredActor(this);
+	for (const TWeakObjectPtr<AActor>& A : Driven) if (A.IsValid()) Q.AddIgnoredActor(A.Get());
+	// keep a little clearance above the floor and from the walls
+	const FVector E = B.GetExtent() - FVector(4.f, 4.f, 6.f);
+	if (GetWorld()->OverlapAnyTestByChannel(B.GetCenter() + FVector(0.f, 0.f, 4.f), FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeBox(E), Q))
+	{
+		return false;
+	}
+	PushOffset += Delta;
+	SetDrivenOffset(PushOffset, FRotator::ZeroRotator);
+	return true;
 }
 
 void APopGameplayObject::PlaySounds()

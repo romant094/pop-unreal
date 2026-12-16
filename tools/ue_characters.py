@@ -37,7 +37,7 @@ CHARS = {
                         # context kits: column, rope, ladder, beam, swing pole (PopTraversal.cpp)
                         "act_225", "act_228", "act_229", "act_230", "act_232_0", "act_236", "act_250", "act_252",
                         "act_256", "act_257_1", "act_284", "act_286", "act_292", "act_303", "act_323", "act_328",
-                        "act_348_0", "act_348_2"]},
+                        "act_348_0", "act_348_2", "act_277", "act_278", "act_279"]},
     # sand creature: idle 000, walk 001 (1.03 m/s), run 003 (1.9 m/s); attacks 050 / 120 (small forward step),
     # hit 023 (step back), knock back 074, death 007_0 (falls back and sinks)
     "SandMan_01": {"max_speed": 190.0,

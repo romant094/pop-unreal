@@ -139,6 +139,7 @@ void APopCharacter::BeginPlay()
 		if (ParkourScenario == TEXT("column")) { SetActorLocation(FVector(-600.f, 3200.f, 92.f)); JumpAtX = -260.f; }
 		if (ParkourScenario == TEXT("rope")) { SetActorLocation(FVector(-600.f, 3900.f, 92.f)); JumpAtX = -250.f; }
 		if (ParkourScenario == TEXT("beam")) SetActorLocation(FVector(30.f, 4600.f, 300.f));
+		if (ParkourScenario == TEXT("push")) SetActorLocationAndRotation(FVector(300.f, -1240.f, 92.f), FRotator(0.f, 90.f, 0.f));
 		FString Tp;
 		if (!bArrived && FParse::Value(FCommandLine::Get(), TEXT("PopTeleport="), Tp, false))
 		{
@@ -234,6 +235,8 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 		{5.5f, {0.f, -1.f}, TEXT("slide")}, {6.5f, {1.f, 0.f}, TEXT("orbit")}, {6.6f, {0.f, 0.f}, TEXT("jump")}, {8.5f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase RopeTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {4.f, {0.f, 1.f}, TEXT("jumpatpole")}, {5.5f, {0.f, 0.f}, TEXT("swing")},
 		{6.5f, {0.f, 1.f}, TEXT("up")}, {6.9f, {0.f, 0.f}, TEXT("jump")}, {8.5f, {0.f, 0.f}, TEXT("settle")}};
+	static const FPhase PushTest[] = {{2.f, {0.f, 0.f}, TEXT("idle")}, {2.2f, {0.f, 0.f}, TEXT("block")}, {4.5f, {0.f, 1.f}, TEXT("push")},
+		{6.f, {0.f, -1.f}, TEXT("pull")}, {6.2f, {0.f, 0.f}, TEXT("unblock")}, {7.5f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase BeamTest[] = {{1.5f, {0.f, 0.f}, TEXT("idle")}, {6.f, {0.f, 1.f}, TEXT("walk")}, {7.f, {0.f, 0.f}, TEXT("settle")}};
 	static const FPhase Phases[] = {
 		{4.f, {0.f, 0.f}, TEXT("idle")}, {8.f, {0.f, 0.3f}, TEXT("stick 0.30")}, {11.f, {0.f, 0.6f}, TEXT("stick 0.60")},
@@ -252,6 +255,7 @@ void APopCharacter::AutoTestTick(float DeltaSeconds)
 			: ParkourScenario == TEXT("column") ? TArrayView<const FPhase>(ColumnTest)
 			: ParkourScenario == TEXT("rope") ? TArrayView<const FPhase>(RopeTest)
 			: ParkourScenario == TEXT("beam") ? TArrayView<const FPhase>(BeamTest)
+			: ParkourScenario == TEXT("push") ? TArrayView<const FPhase>(PushTest)
 			: TArrayView<const FPhase>(WallUp);
 	}
 	static int32 LastPhase = -1;
@@ -566,9 +570,18 @@ void APopCharacter::AttackPressed()
 
 void APopCharacter::BlockStarted()
 {
+	if (Traversal && Traversal->GetState() == EPopTraversal::PushPull)
+	{
+		Traversal->ReleasePush(); // toggle mode: second press lets go
+		return;
+	}
 	if (bDead || AttackTime >= 0.f || (Traversal && Traversal->IsActive()))
 	{
 		return;
+	}
+	if (Traversal && !bBlocking && Traversal->TryGrabPush())
+	{
+		return; // Block next to a push block grabs it (Prince_ActKitPushPull)
 	}
 	bBlocking = bToggleHolds ? !bBlocking : true;
 	if (bBlocking)
@@ -583,6 +596,11 @@ void APopCharacter::BlockStarted()
 
 void APopCharacter::BlockCompleted()
 {
+	if (!bToggleHolds && Traversal && Traversal->GetState() == EPopTraversal::PushPull)
+	{
+		Traversal->ReleasePush();
+		return;
+	}
 	if (!bToggleHolds && bBlocking)
 	{
 		bBlocking = false;

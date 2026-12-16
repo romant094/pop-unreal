@@ -19,6 +19,7 @@ namespace
 	// context kits: 10 * clip + part + 1 selects a part of a split clip (act_NNN_P)
 	constexpr int32 ClipLadderIdle = 284, ClipLadderUp = 286, ClipLadderDown = 303, ClipLadderOut = 292;
 	constexpr int32 ClipColumnIdle = 228, ClipColumnUp = 236, ClipColumnSlide = 2320 + 1, ClipColumnLeft = 229, ClipColumnRight = 230, ClipColumnGrab = 225;
+	constexpr int32 ClipPushIdle = 277, ClipPush = 278, ClipPull = 279; // Prince_ActKitPushPull 277-282
 	constexpr int32 ClipRopeIdle = 252, ClipRopeUp = 256, ClipRopeSlide = 2570 + 2, ClipRopeGrab = 250;
 }
 
@@ -35,6 +36,7 @@ const TCHAR* FPopTraversal::StateName() const
 	case EPopTraversal::Ladder: return TEXT("Ladder");
 	case EPopTraversal::Column: return TEXT("Column");
 	case EPopTraversal::Rope: return TEXT("Rope");
+	case EPopTraversal::PushPull: return TEXT("PushPull");
 	default: return TEXT("None");
 	}
 }
@@ -424,6 +426,9 @@ void FPopTraversal::Tick(float Dt, const FVector2D& Stick, const FVector& StickW
 	case EPopTraversal::Rope:
 		ClimbTick(Dt, Stick, StickWorld);
 		break;
+	case EPopTraversal::PushPull:
+		PushTick(Dt, Stick);
+		break;
 	case EPopTraversal::ClimbUp:
 	{
 		const float A = FMath::Clamp(Time / Tuning.ClimbTime, 0.f, 1.f);
@@ -645,4 +650,83 @@ bool FPopTraversal::NearClimbable(const FVector& Point, float Dist) const
 		}
 	}
 	return false;
+}
+
+bool FPopTraversal::TryGrabPush()
+{
+	if (State != EPopTraversal::None || !Owner->GetCharacterMovement()->IsMovingOnGround())
+	{
+		return false;
+	}
+	const FVector P = Owner->GetActorLocation();
+	const float R = Owner->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	for (TActorIterator<APopGameplayObject> It(Owner->GetWorld()); It; ++It)
+	{
+		if (It->Kind != EPopObjectKind::PushBlock)
+		{
+			continue;
+		}
+		const FBox B = It->GetBlockBounds();
+		if (!B.IsValid || B.ComputeSquaredDistanceToPoint(FVector(P.X, P.Y, FMath::Clamp(P.Z, B.Min.Z, B.Max.Z))) > FMath::Square(R + 45.f))
+		{
+			continue;
+		}
+		// push along the block face the Prince stands at (dominant horizontal axis from the block centre)
+		const FVector D = P - B.GetCenter();
+		const FVector E = B.GetExtent();
+		FVector Normal = FMath::Abs(D.X) / FMath::Max(E.X, 1.f) > FMath::Abs(D.Y) / FMath::Max(E.Y, 1.f) ? FVector(FMath::Sign(D.X), 0.f, 0.f) : FVector(0.f, FMath::Sign(D.Y), 0.f);
+		if (FVector::DotProduct(Owner->GetActorForwardVector(), -Normal) < 0.3f)
+		{
+			continue; // must face the block
+		}
+		PushObj = *It;
+		FaceDir = -Normal;
+		const float FaceDist = FMath::Abs(Normal.X) > 0.f ? E.X : E.Y;
+		const FVector Stand = FVector(P.X, P.Y, P.Z) - Normal * FVector::DotProduct(D, Normal) + Normal * (FaceDist + R + 5.f);
+		Owner->SetActorLocationAndRotation(FVector(Stand.X, Stand.Y, P.Z), FaceDir.Rotation());
+		Enter(EPopTraversal::PushPull, ClipPushIdle, true);
+		return true;
+	}
+	return false;
+}
+
+void FPopTraversal::ReleasePush()
+{
+	if (State == EPopTraversal::PushPull)
+	{
+		PushObj.Reset();
+		Exit(false);
+	}
+}
+
+void FPopTraversal::PushTick(float Dt, const FVector2D& Stick)
+{
+	APopGameplayObject* O = PushObj.Get();
+	if (!O)
+	{
+		Exit(false);
+		return;
+	}
+	Owner->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	const float In = FMath::Abs(Stick.Y) > 0.35f ? FMath::Sign(Stick.Y) : 0.f; // forward = push, back = pull
+	if (In == 0.f)
+	{
+		SetLoop(ClipPushIdle);
+		return;
+	}
+	const FVector Delta = FaceDir * In * 90.f * Dt; // act_278: 1.25 m in 1.33 s
+	if (In > 0.f)
+	{
+		if (O->TryMove(Delta, Owner)) Owner->SetActorLocation(Owner->GetActorLocation() + Delta);
+	}
+	else
+	{
+		// pull: the Prince steps back first (sweep: stop at walls), then the block follows
+		FHitResult Hit;
+		const FVector Before = Owner->GetActorLocation();
+		Owner->SetActorLocation(Before + Delta, true, &Hit);
+		const FVector Moved = Owner->GetActorLocation() - Before;
+		if (!Moved.IsNearlyZero() && !O->TryMove(Moved, Owner)) Owner->SetActorLocation(Before);
+	}
+	SetLoop(In > 0.f ? ClipPush : ClipPull);
 }

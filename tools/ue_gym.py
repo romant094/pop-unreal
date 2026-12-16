@@ -60,6 +60,7 @@ def main():
     gp("GymPlate", K.PLATE, (600, -400, 2), (160, 160, 4), ["GymDoor"], (80, 80, 60))
     gp("GymDoor", K.DOOR, (900, -400, 150), (60, 400, 300))
     gp("GymPole", K.POLE, (150, 700, 300), (10, 500, 10), (), (20, 250, 20))
+    gp("GymBlock", K.PUSH_BLOCK, (300, -1100, 75), (150, 150, 150))
     gp("GymSpikes", K.SPIKES, (300, -800, 10), (200, 200, 20), (), (100, 100, 80))
 
     def climb(name, kind, a, b, radius, size):

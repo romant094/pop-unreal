@@ -41,6 +41,7 @@ KINDS = [
     (r"Manivelle|Levier|Lever", "LEVER", (80, 80, 100)),
     (r"Grille|PorteDefcon|GrandeDefcon|Porte|Door", "DOOR", (150, 60, 200)),
     (r"Pole\d", "POLE", (60, 60, 60)),
+    (r"OBJ_Bloc_|PushCaisse|Pushpull_bloc|MirrorPush", "PUSH_BLOCK", (100, 100, 100)),
     (r"BREAK|Break|Baril|baril|_bar@|coffre|support|brasero|Barrel|BANC|Banc", "BREAKABLE", (60, 60, 60)),
 ]
 
@@ -70,7 +71,7 @@ def classify(o, maps):
         return None
     for rx, kind, ext in KINDS:
         if re.search(rx, n):
-            if kind in ("BREAKABLE", "DOOR", "PLATE", "LEVER", "SPIKES", "BLADE", "SAW") and not o["has_visual"]:
+            if kind in ("BREAKABLE", "DOOR", "PLATE", "LEVER", "SPIKES", "BLADE", "SAW", "PUSH_BLOCK") and not o["has_visual"]:
                 return None
             return kind, ext, ""
     return None

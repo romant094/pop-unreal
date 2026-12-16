@@ -9,7 +9,7 @@
 #include "PopGameplayObject.generated.h"
 
 UENUM()
-enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial };
+enum class EPopObjectKind : uint8 { None, Breakable, Spikes, Blade, Saw, HurtZone, KillZone, Door, Plate, Lever, Portal, Checkpoint, Pole, Spawner, Ladder, Column, Rope, Tutorial, PushBlock };
 
 UCLASS()
 class POPUNREAL_API APopGameplayObject : public AActor
@@ -51,6 +51,10 @@ public:
 
 	/** Pole / climbable segment (valid after BeginPlay). */
 	bool GetPoleSegment(FVector& A, FVector& B) const;
+	/** Push block: world bounds of its visual (valid after BeginPlay). */
+	FBox GetBlockBounds() const { return BlockBounds.ShiftBy(PushOffset); }
+	/** Push block: move by Delta if nothing is in the way (level collision); returns true if moved. */
+	bool TryMove(const FVector& Delta, const AActor* Ignore);
 	/** Play the object's sounds from the game data (door opens, lever, plate, breakable). */
 	void PlaySounds();
 	/** Rope: swing the visual about its anchor (SegB). */
@@ -76,5 +80,7 @@ private:
 	bool bArmed = false;   // portals: armed once the player is seen outside (arrival lands inside the return portal)
 	float DoorHeight = 300.f;
 	FVector PoleA = FVector::ZeroVector, PoleB = FVector::ZeroVector;
+	FBox BlockBounds = FBox(ForceInit);
+	FVector PushOffset = FVector::ZeroVector;
 	bool bPoleValid = false;
 };

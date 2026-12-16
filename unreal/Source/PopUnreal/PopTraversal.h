@@ -10,7 +10,7 @@
 class APopCharacter;
 class UAnimSequence;
 
-enum class EPopTraversal : uint8 { None, WallRunUp, WallRunSide, LedgeHang, ClimbUp, WallFallBack, PoleSwing, Ladder, Column, Rope };
+enum class EPopTraversal : uint8 { None, WallRunUp, WallRunSide, LedgeHang, ClimbUp, WallFallBack, PoleSwing, Ladder, Column, Rope, PushPull };
 
 struct FPopTraversalTuning
 {
@@ -56,6 +56,9 @@ public:
 	void Tick(float Dt, const FVector2D& Stick, const FVector& StickWorld);
 	/** Walking along a narrow beam (balance walk; the character caps speed and plays the beam clips). */
 	bool IsOnBeam() const { return bOnBeam; }
+	/** Block pressed next to a push block: grab it (returns true). */
+	bool TryGrabPush();
+	void ReleasePush();
 
 	FPopTraversalTuning Tuning;
 
@@ -86,6 +89,8 @@ private:
 	void SetLoop(int32 Clip);
 	void BeamTick(float Dt);
 	bool NearClimbable(const FVector& Point, float Dist) const;
+	void PushTick(float Dt, const FVector2D& Stick);
+	TWeakObjectPtr<class APopGameplayObject> PushObj;
 	TWeakObjectPtr<class APopGameplayObject> ClimbObj;
 	FVector ClimbA = FVector::ZeroVector, ClimbB = FVector::ZeroVector;
 	FVector FaceDir = FVector::ForwardVector; // towards the ladder / column / rope
