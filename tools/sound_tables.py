@@ -14,10 +14,16 @@ Enemy banks (sman*, sguard*, swar_01, shero_*, sking_*, senuch*, sblcksm*, swoma
 4-8 voice sounds per creature; without names in the data they are split by length: the shortest third = attack
 shouts, the middle = hurt, the longest = death.
 
+Prince sounds -> unreal/Config/PopPrinceSounds.json: the sound ids his AI code plays (extracted/ai/dump/Prince_*:
+"sound:f0XXXXXX" arguments), resolved through the banks like tools/sound_resolve.py: combat function 057ccb6e plays
+f0030024 where a hit lands (hit FX at the target) and f0030040 (bank prblock) for a parried hit, f006007f when the
+fight starts, f0030109 with the stance action 582 (voice), Bhv_Death f00f0043, Bhv_PushObject f00f0018.
+
 Usage: sound_tables.py   (reads extracted/sound/wav/_sounds.json)
 """
 import json
 import os
+import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # game material sound id -> (surface name, bank)
@@ -52,6 +58,37 @@ def creatures(sounds):
     return out
 
 
+PRINCE = {"hit": [0x030024], "block": [0x030040], "fight": [0x06007F], "attack_voice": [0x030109],
+          "death": [0x0F0043, 0x0F0011], "push": [0x0F0018]}
+
+
+def prince_sounds(sounds):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import sound_resolve as sr
+    banks = {}
+    for root, _, files in os.walk(os.path.join(REPO, "extracted", "sound", "banks")):
+        for fn in files:
+            if fn.endswith(".sb0"):
+                b = sr.parse_bank(open(os.path.join(root, fn), "rb").read())
+                if b:
+                    banks.setdefault(fn[:-4], b)
+    wav_of = {(x["bank"].split("/")[-1], x["id"]): "/Game/Pop/Sound/" + os.path.splitext(x["wav"])[0] for x in sounds if x.get("wav")}
+    out = {}
+    for kind, ids in PRINCE.items():
+        found = []
+        for n in ids:
+            for bank, b in sorted(banks.items()):
+                rid = b["events"].get(n) if n in b["events"] else (n if n in b["types"] else None)
+                if rid is None:
+                    continue
+                members = b["random"].get(rid, [rid])
+                found += [wav_of[(bank, m)] for m in members if (bank, m) in wav_of]
+                if found:
+                    break
+        out[kind] = found
+    return out
+
+
 def main():
     sounds = json.load(open(os.path.join(REPO, "extracted", "sound", "wav", "_sounds.json")))
     out = {}
@@ -63,6 +100,9 @@ def main():
         out[str(sid)] = {"name": name, "bank": bank, "surface_type": sid + 1, "steps": steps, "landings": lands}
     path = os.path.join(REPO, "unreal", "Config", "PopSurfaces.json")
     json.dump(out, open(path, "w"), indent=1)
+    pr = prince_sounds(sounds)
+    json.dump(pr, open(os.path.join(REPO, "unreal", "Config", "PopPrinceSounds.json"), "w"), indent=1)
+    print("prince:", ", ".join(f"{k} {len(v)}" for k, v in pr.items()))
     cr = creatures(sounds)
     json.dump(cr, open(os.path.join(REPO, "unreal", "Config", "PopCreatureSounds.json"), "w"), indent=1)
     print("creatures:", ", ".join(f"{k} {len(v['attack'])}/{len(v['hurt'])}/{len(v['death'])}" for k, v in cr.items()))

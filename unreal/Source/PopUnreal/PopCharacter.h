@@ -32,6 +32,8 @@ public:
 	/** Back to the speed-driven locomotion blend space (after a traversal clip). */
 	void RestoreLocomotion();
 	class UPopHud* GetHud() const { return Hud; }
+	/** Prince sounds from his AI code: hit, block, attack_voice, death, push (PopPrinceSounds.json). */
+	void PlayPrinceSound(const TCHAR* Kind);
 
 	/** Copy the per-user Controls settings (UPopControlSettings) into the tuning values below. */
 	void ApplyControlSettings();

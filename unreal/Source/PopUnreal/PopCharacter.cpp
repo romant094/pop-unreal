@@ -573,6 +573,7 @@ void APopCharacter::AttackPressed()
 	}
 	Combo = 0;
 	AttackTime = 0.f;
+	if (FMath::FRand() < 0.35f) PlayPrinceSound(TEXT("attack_voice"));
 	bAttackHit = false;
 	AttackLength = FMath::Max(PopAnim::Play(GetMesh(), TEXT("Prince"), ComboClips[0], false, 1.2f), 0.35f);
 }
@@ -681,6 +682,7 @@ void APopCharacter::CombatTick(float Dt)
 			{
 				Done.Add(A);
 				UGameplayStatics::ApplyDamage(A, AttackDamage * (Combo == 2 ? 1.6f : 1.f), GetController(), this, UDamageType::StaticClass());
+				if (Cast<APopEnemy>(A)) PlayPrinceSound(TEXT("hit"));
 			}
 		}
 	}
@@ -710,6 +712,7 @@ float APopCharacter::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	if (bBlocking && Causer && FVector::DotProduct(GetActorForwardVector(), (Causer->GetActorLocation() - GetActorLocation()).GetSafeNormal2D()) > 0.3f)
 	{
 		UE_LOG(LogTemp, Display, TEXT("PopCombat blocked %.0f"), Damage);
+		PlayPrinceSound(TEXT("block"));
 		return 0.f;
 	}
 	Health = FMath::Max(0.f, Health - Damage);
@@ -745,6 +748,7 @@ void APopCharacter::Die()
 {
 	bDead = true;
 	UE_LOG(LogTemp, Display, TEXT("PopCombat prince died"));
+	PlayPrinceSound(TEXT("death"));
 	GetCharacterMovement()->DisableMovement();
 	PopAnim::Play(GetMesh(), TEXT("Prince"), ClipDeath);
 	// original: rewind can undo death; here: restart the level after a moment unless the player rewinds
@@ -965,5 +969,32 @@ void APopCharacter::FootstepTick(float Dt)
 		PlaySurfaceSound(false);
 		// cadence from the clips: run ~3 steps/s, jog ~2.4, walk ~1.7
 		StepTimer = Speed > 400.f ? 0.32f : Speed > 150.f ? 0.42f : 0.6f;
+	}
+}
+
+void APopCharacter::PlayPrinceSound(const TCHAR* Kind)
+{
+	// sounds the Prince's AI code plays (Config/PopPrinceSounds.json, tools/sound_tables.py), loaded once
+	static TSharedPtr<FJsonObject> Table;
+	static bool bLoaded = false;
+	if (!bLoaded)
+	{
+		bLoaded = true;
+		FString Text;
+		if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectConfigDir() / TEXT("PopPrinceSounds.json"))))
+		{
+			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Table);
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!Table.IsValid() || !Table->TryGetArrayField(Kind, List) || List->IsEmpty())
+	{
+		return;
+	}
+	const FString Path = (*List)[FMath::RandRange(0, List->Num() - 1)]->AsString();
+	if (USoundBase* Snd = LoadObject<USoundBase>(nullptr, *Path, nullptr, LOAD_Quiet | LOAD_NoWarn))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Snd, GetActorLocation(), 0.9f, FMath::FRandRange(0.97f, 1.03f));
+		if (bAutoTest) UE_LOG(LogTemp, Display, TEXT("PopCombat sound %s %s"), Kind, *Path);
 	}
 }

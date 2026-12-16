@@ -685,6 +685,7 @@ bool FPopTraversal::TryGrabPush()
 		const FVector Stand = FVector(P.X, P.Y, P.Z) - Normal * FVector::DotProduct(D, Normal) + Normal * (FaceDist + R + 5.f);
 		Owner->SetActorLocationAndRotation(FVector(Stand.X, Stand.Y, P.Z), FaceDir.Rotation());
 		Enter(EPopTraversal::PushPull, ClipPushIdle, true);
+		Owner->PlayPrinceSound(TEXT("push"));
 		return true;
 	}
 	return false;

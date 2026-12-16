@@ -1,0 +1,26 @@
+{
+ "hit": [
+  "/Game/Pop/Sound/prcolumn/0003012f",
+  "/Game/Pop/Sound/prcolumn/00030131",
+  "/Game/Pop/Sound/prcolumn/00030165"
+ ],
+ "block": [
+  "/Game/Pop/Sound/prblock/0003027d",
+  "/Game/Pop/Sound/prblock/0003027e",
+  "/Game/Pop/Sound/prblock/00030315"
+ ],
+ "fight": [
+  "/Game/Pop/Sound/prblock/0006006d",
+  "/Game/Pop/Sound/prblock/0006006e"
+ ],
+ "attack_voice": [
+  "/Game/Pop/Sound/prince/0003033c",
+  "/Game/Pop/Sound/prince/0003033d"
+ ],
+ "death": [
+  "/Game/Pop/Sound/english/voonofr1/000f0043"
+ ],
+ "push": [
+  "/Game/Pop/Sound/english/voonopr1/000f0017"
+ ]
+}
